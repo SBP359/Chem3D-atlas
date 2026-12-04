@@ -4,9 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chem3D Atlas — Class 11 &amp; 12 Interactive 3D Chemistry</title>
-  <meta name="description" content="Complete Class 11 & 12 Chemistry 3D Atlas covering Physical (PC), Inorganic (IOC), and Organic (OC) chemistry: 200+ interactive 3D molecules, VSEPR geometries, orbitals, crystal lattices, coordination complexes, and animated reaction mechanisms." />
+  <meta name="description" content="Interactive 3D Chemistry Atlas for Class 11 & 12 (PC, IOC, OC): 245+ 3D models, electron clouds, VSEPR, orbitals, crystal lattices, interactive periodic table, and animated reaction mechanisms." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -26,7 +32,7 @@
 
     <div class="search-wrap">
       <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="search-input" type="search" placeholder="Search 220+ models, SN1, SN2, VSEPR, orbitals, lattices, chapters... (/)" autocomplete="off" />
+      <input id="search-input" type="search" placeholder="Search 245+ models, SN1, SN2, EWG, EDG, electron cloud, orbitals... (/)" autocomplete="off" />
       <button id="search-clear" class="search-clear hidden" aria-label="Clear search">&times;</button>
     </div>
 
@@ -37,12 +43,16 @@
         <button class="pill" data-branch="IOC">IOC</button>
         <button class="pill" data-branch="OC">OC</button>
       </div>
+      <button id="ptable-open-btn" class="icon-btn" title="Open Interactive Periodic Table (118 Elements)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        <span class="desktop-only">Periodic Table</span>
+      </button>
       <button id="bookmark-filter-btn" class="icon-btn" title="Show Saved / Bookmarked" aria-label="Show bookmarked items">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
         <span id="bookmark-count" class="badge-mini">0</span>
       </button>
       <button id="theme-toggle" class="icon-btn" title="Toggle Dark/Light Theme" aria-label="Toggle theme">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
       </button>
     </div>
   </header>
@@ -104,20 +114,44 @@
 
           <div class="hud-top-right">
             <button id="btn-bookmark" class="hud-btn" title="Bookmark this concept">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
             </button>
+            <button id="btn-cloud" class="hud-btn" title="Toggle 3D Electron Cloud / Quantum |ψ|² Density">e⁻ Cloud</button>
             <button id="btn-autorotate" class="hud-btn active" title="Toggle Auto-Rotate">Auto</button>
             <button id="btn-labels" class="hud-btn active" title="Toggle Atom Labels">Labels</button>
             <button id="btn-style" class="hud-btn" title="Cycle 3D Style (Ball-Stick / Spacefill / Wireframe)">Ball-Stick</button>
-            <button id="btn-extra" class="hud-btn hidden" title="Toggle Extra View (Supercell / Lone Pairs / Axes)">Extra</button>
+            <button id="btn-extra" class="hud-btn hidden" title="Toggle Lone Pairs">Hide LP</button>
             <button id="btn-reset-cam" class="hud-btn" title="Reset Camera">Reset</button>
           </div>
 
+          <!-- Electron Cloud Legend -->
+          <div id="cloud-legend" class="cloud-legend hidden">
+            <span class="leg-dot neg"></span><span>δ⁻ High e⁻ Density</span>
+            <span class="leg-dot pos"></span><span>δ⁺ Low e⁻ Density</span>
+          </div>
+
+          <!-- Interactive Simulation Sliders Bar (for PC Models) -->
+          <div id="sim-bar" class="sim-bar hidden">
+            <div class="sim-control">
+              <label for="sim-temp">Temp (T)</label>
+              <input id="sim-temp" type="range" min="150" max="900" step="25" value="300" />
+              <span id="sim-temp-val" class="sim-val">300 K</span>
+            </div>
+            <div class="sim-control" id="sim-cat-wrap">
+              <label for="sim-cat">Catalyst</label>
+              <input id="sim-cat" type="range" min="0" max="100" step="5" value="35" />
+              <span id="sim-cat-val" class="sim-val">35%</span>
+            </div>
+            <span id="sim-readout" class="sim-readout"></span>
+          </div>
+
+          <!-- Mechanism Player Bar -->
           <div id="mech-bar" class="mech-bar hidden">
             <div class="mech-controls">
               <button id="mech-prev" class="mech-btn" title="Previous Step" aria-label="Previous Step">&#9664;</button>
-              <button id="mech-play" class="mech-btn primary" title="Play / Pause Mechanism">Play</button>
+              <button id="mech-play" class="mech-btn primary" title="Play / Pause Mechanism">Pause</button>
               <button id="mech-next" class="mech-btn" title="Next Step" aria-label="Next Step">&#9654;</button>
+              <button id="mech-speed" class="mech-btn" title="Cycle Playback Speed">1&times;</button>
               <input id="mech-scrubber" type="range" min="0" max="2" step="0.01" value="0" aria-label="Mechanism progress" />
               <span id="mech-step-label" class="mech-step-label">Step 1 / 3</span>
             </div>
@@ -163,25 +197,115 @@
           <div class="footer-left">
             <span class="made-by-wrap">Made by <a href="https://github.com/SBP359" target="_blank" rel="noopener noreferrer" class="sbp-logo-link" title="sbp359 on GitHub"><img src="assets/sbp359-logo-light.png" alt="SBP359" class="sbp-logo logo-for-light" /><img src="assets/sbp359-logo.png" alt="SBP359" class="sbp-logo logo-for-dark" /></a></span>
             <span class="sep">&middot;</span>
-            <span>Class 11 &amp; 12 Chemistry 3D Atlas (PC &middot; IOC &middot; OC)</span>
+            <span>Class 11 &amp; 12 Chemistry 3D Atlas</span>
           </div>
           <div class="footer-links">
             <a href="https://github.com/SBP359" target="_blank" rel="noopener noreferrer">GitHub: SBP359</a>
             <span class="sep">&middot;</span>
             <a href="https://ko-fi.com/sbp359" target="_blank" rel="noopener noreferrer">Ko-fi: sbp359</a>
+            <span class="kofi-widget-slot" id="kofi-widget-slot">
+              <script type="text/javascript" src="https://storage.ko-fi.com/cdn/widget/Widget_2.js"></script>
+              <script type="text/javascript">
+                if (typeof kofiwidget2 !== 'undefined') {
+                  kofiwidget2.init('Support me on Ko-fi', '#72a4f2', 'A0S22AIZ7L');
+                  kofiwidget2.draw();
+                }
+              </script>
+            </span>
+            <button id="footer-gpay-btn" class="gpay-pill-btn" title="Support via UPI (For Indians): sivasachin022@oksbi">
+              <img src="assets/gpay-icon.png" alt="GPay" class="gpay-btn-icon" />
+              <span>Support sivasachin022@oksbi (for Indians)</span>
+            </button>
           </div>
         </footer>
       </section>
     </main>
   </div>
 
+  <!-- Interactive Periodic Table Modal -->
+  <div id="ptable-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ptable-title">
+    <div class="modal-box modal-xl">
+      <div class="modal-header">
+        <div>
+          <h2 id="ptable-title" class="modal-title">Interactive Periodic Table (118 Elements)</h2>
+          <p class="modal-sub">Click any element to inspect electron configuration, radius, electronegativity, and ionization energy.</p>
+        </div>
+        <div class="ptable-toolbar">
+          <div class="segmented" id="ptable-mode">
+            <button class="seg-btn active" data-pmode="block">Blocks</button>
+            <button class="seg-btn" data-pmode="en">Electronegativity</button>
+            <button class="seg-btn" data-pmode="radius">Radius</button>
+            <button class="seg-btn" data-pmode="ie">Ionization E</button>
+          </div>
+          <button id="ptable-close" class="icon-btn" aria-label="Close Periodic Table">&times;</button>
+        </div>
+      </div>
+      <div id="ptable-detail" class="ptable-detail"></div>
+      <div class="ptable-scroll">
+        <div id="ptable-grid" class="ptable-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ko-fi Support Popup (triggered every 20 models viewed) -->
+  <div id="kofi-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="kofi-modal-title">
+    <div class="modal-box modal-sm">
+      <div class="kofi-popup-head">
+        <span class="kofi-milestone-pill" id="kofi-milestone-pill">20 Models Explored</span>
+        <button id="kofi-close" class="icon-btn" aria-label="Close popup">&times;</button>
+      </div>
+      <h2 id="kofi-modal-title" class="kofi-popup-title">Finding Chem3D Atlas useful?</h2>
+      <p class="kofi-popup-text">Chem3D Atlas is free, open, and built by <strong>sbp359</strong> for Class 11 &amp; 12 students. If these 3D models and mechanisms are helping your prep, consider supporting the project on Ko-fi.</p>
+      <div class="kofi-popup-actions">
+        <a href="https://ko-fi.com/A0S22AIZ7L" target="_blank" rel="noopener noreferrer" class="kofi-cta-btn">Support me on Ko-fi</a>
+        <button id="popup-gpay-toggle" class="gpay-pill-btn gpay-cta-full">
+          <img src="assets/gpay-icon.png" alt="GPay" class="gpay-btn-icon" />
+          <span>Support sivasachin022@oksbi (for Indians)</span>
+        </button>
+      </div>
+      <div id="popup-upi-qr-box" class="upi-qr-box hidden">
+        <img src="assets/upi-qr.png" alt="UPI QR Code for sivasachin022@oksbi" class="upi-qr-img" />
+        <div class="upi-id-row">
+          <span class="upi-id-text">sivasachin022@oksbi</span>
+          <button type="button" class="upi-copy-btn" data-copy-upi="sivasachin022@oksbi">Copy UPI ID</button>
+        </div>
+        <div class="upi-hint">Scan with Google Pay, PhonePe, Paytm, or any UPI app (for Indians)</div>
+      </div>
+      <div class="kofi-dismiss-row">
+        <button id="kofi-later" class="text-btn">Continue Studying</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Standalone UPI QR Modal (opens only on GPay button click) -->
+  <div id="upi-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upi-modal-title">
+    <div class="modal-box modal-sm">
+      <div class="kofi-popup-head">
+        <span class="kofi-milestone-pill">UPI Support (For Indians)</span>
+        <button id="upi-close" class="icon-btn" aria-label="Close UPI modal">&times;</button>
+      </div>
+      <h2 id="upi-modal-title" class="kofi-popup-title">Support via Google Pay / UPI</h2>
+      <p class="kofi-popup-text">Scan the QR code below or copy the UPI ID to support <strong>sbp359</strong> directly from any Indian UPI app.</p>
+      <div class="upi-qr-box">
+        <img src="assets/upi-qr.png" alt="UPI QR Code for sivasachin022@oksbi" class="upi-qr-img" />
+        <div class="upi-id-row">
+          <span class="upi-id-text">sivasachin022@oksbi</span>
+          <button type="button" class="upi-copy-btn" data-copy-upi="sivasachin022@oksbi">Copy UPI ID</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="engine3d.js"></script>
+  <script src="data/periodic_table.js"></script>
   <script src="data/c11_pc.js"></script>
   <script src="data/c11_ioc.js"></script>
   <script src="data/c11_oc.js"></script>
   <script src="data/c12_pc.js"></script>
   <script src="data/c12_ioc.js"></script>
   <script src="data/c12_oc.js"></script>
+  <script src="data/c12_extra.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
