@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chem3D Atlas — Class 11 &amp; 12 Interactive 3D Chemistry</title>
+  <meta name="description" content="Complete Class 11 & 12 Chemistry 3D Atlas covering Physical (PC), Inorganic (IOC), and Organic (OC) chemistry: 200+ interactive 3D molecules, VSEPR geometries, orbitals, crystal lattices, coordination complexes, and animated reaction mechanisms." />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="menu-toggle" class="icon-btn mobile-only" aria-label="Toggle index sidebar" title="Toggle Index">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <a href="#home" id="brand-link" class="brand">
+        <svg class="brand-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"></polygon>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+        <span class="brand-name">Chem3D Atlas</span>
+        <span class="brand-sub">XI &amp; XII</span>
+      </a>
+    </div>
+
+    <div class="search-wrap">
+      <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="search-input" type="search" placeholder="Search 220+ models, SN1, SN2, VSEPR, orbitals, lattices, chapters... (/)" autocomplete="off" />
+      <button id="search-clear" class="search-clear hidden" aria-label="Clear search">&times;</button>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="pill-group desktop-only" id="quick-branch-pills" role="tablist" aria-label="Quick Branch Filter">
+        <button class="pill active" data-branch="ALL">All</button>
+        <button class="pill" data-branch="PC">PC</button>
+        <button class="pill" data-branch="IOC">IOC</button>
+        <button class="pill" data-branch="OC">OC</button>
+      </div>
+      <button id="bookmark-filter-btn" class="icon-btn" title="Show Saved / Bookmarked" aria-label="Show bookmarked items">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <span id="bookmark-count" class="badge-mini">0</span>
+      </button>
+      <button id="theme-toggle" class="icon-btn" title="Toggle Dark/Light Theme" aria-label="Toggle theme">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar" aria-label="Chemistry Concept Index">
+      <div class="sidebar-controls">
+        <div class="filter-row">
+          <div class="segmented" id="class-filter" role="group" aria-label="Class Filter">
+            <button class="seg-btn active" data-class="ALL">All</button>
+            <button class="seg-btn" data-class="11">Class 11</button>
+            <button class="seg-btn" data-class="12">Class 12</button>
+          </div>
+          <div class="segmented mobile-only" id="mobile-branch-filter" role="group" aria-label="Branch Filter">
+            <button class="seg-btn active" data-branch="ALL">All</button>
+            <button class="seg-btn" data-branch="PC">PC</button>
+            <button class="seg-btn" data-branch="IOC">IOC</button>
+            <button class="seg-btn" data-branch="OC">OC</button>
+          </div>
+        </div>
+
+        <div class="filter-row two-col">
+          <select id="type-filter" aria-label="Filter by visualization type">
+            <option value="ALL">All Categories</option>
+            <option value="molecule">3D Molecules &amp; VSEPR</option>
+            <option value="mechanism">Reaction Mechanisms</option>
+            <option value="orbital">Orbitals &amp; Atomic Models</option>
+            <option value="lattice">Crystal Lattices &amp; Solids</option>
+            <option value="complex">Coordination Complexes</option>
+            <option value="pc_model">Physical Chemistry 3D</option>
+          </select>
+          <select id="chapter-filter" aria-label="Filter by chapter">
+            <option value="ALL">All Chapters</option>
+          </select>
+        </div>
+
+        <div class="index-meta">
+          <span id="result-count">Loading index...</span>
+          <button id="reset-filters-btn" class="text-btn hidden">Reset</button>
+        </div>
+      </div>
+
+      <nav id="concept-list" class="concept-list" aria-label="Concepts"></nav>
+    </aside>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <main class="workspace">
+      <section class="stage-section">
+        <div id="viewport-wrap" class="viewport-wrap">
+          <div id="three-container" class="three-container"></div>
+          <div id="labels-layer" class="labels-layer"></div>
+
+          <div class="hud-top-left">
+            <div class="hud-tags" id="hud-tags"></div>
+            <h1 id="concept-title" class="hud-title">Select a concept</h1>
+            <div id="concept-formula" class="hud-formula"></div>
+          </div>
+
+          <div class="hud-top-right">
+            <button id="btn-bookmark" class="hud-btn" title="Bookmark this concept">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+            </button>
+            <button id="btn-autorotate" class="hud-btn active" title="Toggle Auto-Rotate">Auto</button>
+            <button id="btn-labels" class="hud-btn active" title="Toggle Atom Labels">Labels</button>
+            <button id="btn-style" class="hud-btn" title="Cycle 3D Style (Ball-Stick / Spacefill / Wireframe)">Ball-Stick</button>
+            <button id="btn-extra" class="hud-btn hidden" title="Toggle Extra View (Supercell / Lone Pairs / Axes)">Extra</button>
+            <button id="btn-reset-cam" class="hud-btn" title="Reset Camera">Reset</button>
+          </div>
+
+          <div id="mech-bar" class="mech-bar hidden">
+            <div class="mech-controls">
+              <button id="mech-prev" class="mech-btn" title="Previous Step" aria-label="Previous Step">&#9664;</button>
+              <button id="mech-play" class="mech-btn primary" title="Play / Pause Mechanism">Play</button>
+              <button id="mech-next" class="mech-btn" title="Next Step" aria-label="Next Step">&#9654;</button>
+              <input id="mech-scrubber" type="range" min="0" max="2" step="0.01" value="0" aria-label="Mechanism progress" />
+              <span id="mech-step-label" class="mech-step-label">Step 1 / 3</span>
+            </div>
+            <div id="mech-caption" class="mech-caption"></div>
+          </div>
+
+          <div class="viewport-hint">Drag to rotate &middot; Scroll to zoom &middot; Right-drag to pan</div>
+        </div>
+      </section>
+
+      <section class="inspector" id="inspector">
+        <div class="stats-strip" id="stats-strip"></div>
+
+        <div class="inspector-grid">
+          <article class="card">
+            <h2 class="card-heading">Concept &amp; Structure</h2>
+            <p id="concept-summary" class="prose"></p>
+            <div id="reaction-block" class="reaction-block hidden">
+              <div class="rxn-eq" id="rxn-eq"></div>
+              <div class="rxn-meta" id="rxn-meta"></div>
+            </div>
+            <ol id="steps-list" class="steps-list hidden"></ol>
+          </article>
+
+          <article class="card">
+            <h2 class="card-heading">Key Properties &amp; Exam Traps</h2>
+            <ul id="exam-notes" class="notes-list"></ul>
+            <div id="tags-block" class="tags-row"></div>
+            <div id="related-block" class="related-block hidden">
+              <h3 class="sub-heading">Related 3D Models</h3>
+              <div id="related-chips" class="related-chips"></div>
+            </div>
+          </article>
+        </div>
+
+        <div class="nav-footer-row">
+          <button id="prev-concept-btn" class="nav-jump-btn">&larr; Previous</button>
+          <span id="position-indicator" class="position-indicator"></span>
+          <button id="next-concept-btn" class="nav-jump-btn">Next &rarr;</button>
+        </div>
+
+        <footer class="site-footer">
+          <div class="footer-left">
+            <span class="made-by-wrap">Made by <a href="https://github.com/SBP359" target="_blank" rel="noopener noreferrer" class="sbp-logo-link" title="sbp359 on GitHub"><img src="assets/sbp359-logo-light.png" alt="SBP359" class="sbp-logo logo-for-light" /><img src="assets/sbp359-logo.png" alt="SBP359" class="sbp-logo logo-for-dark" /></a></span>
+            <span class="sep">&middot;</span>
+            <span>Class 11 &amp; 12 Chemistry 3D Atlas (PC &middot; IOC &middot; OC)</span>
+          </div>
+          <div class="footer-links">
+            <a href="https://github.com/SBP359" target="_blank" rel="noopener noreferrer">GitHub: SBP359</a>
+            <span class="sep">&middot;</span>
+            <a href="https://ko-fi.com/sbp359" target="_blank" rel="noopener noreferrer">Ko-fi: sbp359</a>
+          </div>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <script src="engine3d.js"></script>
+  <script src="data/c11_pc.js"></script>
+  <script src="data/c11_ioc.js"></script>
+  <script src="data/c11_oc.js"></script>
+  <script src="data/c12_pc.js"></script>
+  <script src="data/c12_ioc.js"></script>
+  <script src="data/c12_oc.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
