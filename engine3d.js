@@ -415,13 +415,18 @@
       this.scene.add(this.rootGroup);
       this._updateCamera();
 
-      window.addEventListener('resize', () => {
+      const doResize = () => {
         const nw = this.container.clientWidth || 600;
-        const nh = this.container.clientHeight || 400;
+        const nh = this.container.clientHeight || 300;
         this.camera.aspect = nw / nh;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(nw, nh);
-      });
+      };
+      window.addEventListener('resize', doResize);
+      if (typeof ResizeObserver !== 'undefined') {
+        this._ro = new ResizeObserver(doResize);
+        this._ro.observe(this.container);
+      }
     }
 
     _bindControls() {
@@ -458,6 +463,25 @@
         const factor = e.deltaY > 0 ? 1.09 : 0.92;
         this.spherical.radius = Math.max(2.5, Math.min(28, this.spherical.radius * factor));
         this._updateCamera();
+      }, { passive: false });
+
+      // Mobile two-finger pinch-to-zoom
+      let pinchDist = 0;
+      dom.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          this.isDragging = false;
+          pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        }
+      }, { passive: true });
+      dom.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && pinchDist > 0) {
+          e.preventDefault();
+          const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          const scale = pinchDist / Math.max(10, d);
+          pinchDist = d;
+          this.spherical.radius = Math.max(2.5, Math.min(28, this.spherical.radius * scale));
+          this._updateCamera();
+        }
       }, { passive: false });
     }
 

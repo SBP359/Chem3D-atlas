@@ -7,7 +7,7 @@
   <meta name="description" content="Interactive 3D Chemistry Workbench for Class 11 & 12 (PC, IOC, OC): 250 WebGL 3D models, electron clouds, VSEPR, orbitals, crystal lattices, 118-element periodic table, and 38 animated reaction mechanisms." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=STIX+Two+Text:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -95,7 +95,7 @@
 
     <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
 
-    <!-- Main Studio Workbench -->
+    <!-- Main Studio Workbench (Zero-Scroll Viewport-Locked Desktop & Split-Screen Mobile) -->
     <main class="workspace">
       <div class="sim-header">
         <div class="sim-header-main">
@@ -104,13 +104,13 @@
         </div>
         <div class="sim-header-right">
           <div id="concept-formula" class="sim-formula-pill"></div>
-          <button id="btn-bookmark" class="icon-btn" title="Bookmark this concept" aria-label="Bookmark">
+          <button id="btn-bookmark" class="icon-btn icon-only-sm" title="Bookmark this concept" aria-label="Bookmark">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
           </button>
         </div>
       </div>
 
-      <!-- Split High-Contrast Dark 3D Stage + Right Docked Studio Lab Panel -->
+      <!-- Split High-Contrast Dark 3D Stage + Right/Bottom Tabbed Studio Panel -->
       <section class="workbench-grid">
         <div class="viewport-wrap">
           <div id="three-container" class="three-container"></div>
@@ -133,110 +133,133 @@
             <button id="btn-reset-cam" class="dock-btn" title="Reset Camera">Reset</button>
           </div>
 
-          <div class="viewport-hint">Drag to rotate &middot; Scroll to zoom</div>
+          <div class="viewport-hint">Drag / Pinch &middot; 3D WebGL</div>
         </div>
 
-        <!-- Right Docked Studio Lab Panel (Interactive Controls FIRST so 3D stage & tweaks stay side-by-side without scrolling) -->
-        <aside class="lab-panel">
-          <!-- Dynamic Interactive Chemistry Lab Controls -->
-          <div id="sim-bar" class="lab-section hidden">
-            <div class="lab-section-head">
-              <span id="sim-bar-title" class="lab-kicker">Interactive Lab Controls</span>
-              <span class="live-dot-wrap"><span class="live-dot"></span>LIVE 3D</span>
-            </div>
-            <div id="dynamic-controls" class="sliders-stack"></div>
-            <div id="sim-readout" class="live-calc-box"></div>
+        <!-- Tabbed Studio Lab Panel (All controls & notes accessible right beside/below 3D stage with ZERO page scroll) -->
+        <aside class="lab-panel" id="lab-panel">
+          <div class="panel-tabs" id="panel-tabs" role="tablist">
+            <button class="ptab-btn active" data-tab="lab" id="tab-btn-lab" role="tab">
+              <span>Lab Controls</span>
+              <span class="ptab-dot hidden" id="tab-dot-lab"></span>
+            </button>
+            <button class="ptab-btn" data-tab="info" id="tab-btn-info" role="tab">Properties</button>
+            <button class="ptab-btn" data-tab="exam" id="tab-btn-exam" role="tab">Exam Notes</button>
           </div>
 
-          <!-- Mechanism Animation Player (shown for 38 mechanisms) -->
-          <div id="mech-bar" class="lab-section hidden">
-            <div class="lab-section-head">
-              <span class="lab-kicker">Mechanism Playback</span>
-              <span id="mech-step-label" class="step-badge">Step 1/3</span>
+          <div class="panel-scroll" id="panel-scroll">
+            <!-- TAB 1: LIVE INTERACTIVE CONTROLS & MECHANISM PLAYBACK -->
+            <div class="tab-pane active" id="pane-lab">
+              <div id="sim-bar" class="lab-section hidden">
+                <div class="lab-section-head">
+                  <span id="sim-bar-title" class="lab-kicker">Interactive Lab Controls</span>
+                  <span class="live-dot-wrap"><span class="live-dot"></span>LIVE 3D</span>
+                </div>
+                <div id="dynamic-controls" class="sliders-stack"></div>
+                <div id="sim-readout" class="live-calc-box"></div>
+              </div>
+
+              <div id="mech-bar" class="lab-section hidden">
+                <div class="lab-section-head">
+                  <span class="lab-kicker">Mechanism Playback</span>
+                  <span id="mech-step-label" class="step-badge">Step 1/3</span>
+                </div>
+                <div class="mech-controls">
+                  <button id="mech-prev" class="mech-btn" title="Previous Step">&#9664;</button>
+                  <button id="mech-play" class="mech-btn primary">Pause</button>
+                  <button id="mech-next" class="mech-btn" title="Next Step">&#9654;</button>
+                  <button id="mech-speed" class="mech-btn" title="Speed">1&times;</button>
+                </div>
+                <input id="mech-scrubber" type="range" min="0" max="2" step="0.01" value="0" aria-label="Mechanism progress" />
+                <div id="mech-caption" class="mech-caption"></div>
+              </div>
+
+              <div id="lab-empty-note" class="lab-empty-note hidden">
+                <p>Use the 3D stage controls (<strong>e&minus; Cloud</strong>, <strong>Ball-Stick / Space-Fill</strong>, <strong>Labels</strong>) to inspect this model, or switch to <strong>Properties</strong> and <strong>Exam Notes</strong>.</p>
+              </div>
             </div>
-            <div class="mech-controls">
-              <button id="mech-prev" class="mech-btn" title="Previous Step">&#9664;</button>
-              <button id="mech-play" class="mech-btn primary">Pause</button>
-              <button id="mech-next" class="mech-btn" title="Next Step">&#9654;</button>
-              <button id="mech-speed" class="mech-btn" title="Speed">1&times;</button>
+
+            <!-- TAB 2: KEY PROPERTIES, CONCEPT SUMMARY & REACTION CONDITIONS -->
+            <div class="tab-pane" id="pane-info">
+              <div class="lab-section">
+                <div class="lab-section-head">
+                  <span class="lab-kicker">Key Properties</span>
+                  <span class="live-dot-wrap"><span class="live-dot"></span>3D WebGL</span>
+                </div>
+                <div id="stats-strip" class="telemetry-grid"></div>
+              </div>
+
+              <div id="reaction-block" class="lab-section hidden">
+                <div class="lab-section-head">
+                  <span class="lab-kicker">Reaction &amp; Conditions</span>
+                </div>
+                <div class="live-calc-box">
+                  <div class="rxn-eq" id="rxn-eq"></div>
+                  <div class="rxn-meta" id="rxn-meta"></div>
+                </div>
+              </div>
+
+              <div class="lab-section">
+                <div class="lab-section-head">
+                  <span class="lab-kicker">Concept &amp; Structure</span>
+                </div>
+                <p id="concept-summary" class="prose"></p>
+                <ol id="steps-list" class="steps-list hidden"></ol>
+              </div>
             </div>
-            <input id="mech-scrubber" type="range" min="0" max="2" step="0.01" value="0" aria-label="Mechanism progress" />
-            <div id="mech-caption" class="mech-caption"></div>
+
+            <!-- TAB 3: EXAM NOTES, TRAPS & RELATED MODELS -->
+            <div class="tab-pane" id="pane-exam">
+              <div class="lab-section">
+                <div class="lab-section-head">
+                  <span class="lab-kicker">Exam Notes &amp; Traps</span>
+                </div>
+                <ul id="exam-notes" class="notes-list"></ul>
+              </div>
+              <div id="related-block" class="lab-section hidden">
+                <div class="lab-section-head">
+                  <span class="lab-kicker">Related 3D Models</span>
+                </div>
+                <div id="related-chips" class="related-chips"></div>
+              </div>
+            </div>
           </div>
 
-          <!-- Key Snapshot Cards -->
-          <div class="lab-section">
-            <div class="lab-section-head">
-              <span class="lab-kicker">Key Properties</span>
-              <span class="live-dot-wrap"><span class="live-dot"></span>3D WebGL</span>
-            </div>
-            <div id="stats-strip" class="telemetry-grid"></div>
-          </div>
-
-          <!-- Reaction / Equation Callout -->
-          <div id="reaction-block" class="lab-section hidden">
-            <div class="lab-section-head">
-              <span class="lab-kicker">Reaction &amp; Conditions</span>
-            </div>
-            <div class="live-calc-box">
-              <div class="rxn-eq" id="rxn-eq"></div>
-              <div class="rxn-meta" id="rxn-meta"></div>
-            </div>
+          <!-- Compact Panel Footer: Prev / Next Model Jump -->
+          <div class="panel-nav-bar">
+            <button id="prev-concept-btn" class="nav-jump-btn">&larr; Prev</button>
+            <span id="position-indicator" class="position-indicator"></span>
+            <button id="next-concept-btn" class="nav-jump-btn">Next &rarr;</button>
           </div>
         </aside>
       </section>
 
-      <!-- Editorial Reference Cards -->
-      <section class="inspector" id="inspector">
-        <div class="inspector-grid">
-          <article class="card">
-            <h2 class="card-heading">Concept &amp; Structure</h2>
-            <p id="concept-summary" class="prose"></p>
-            <ol id="steps-list" class="steps-list hidden"></ol>
-          </article>
-
-          <article class="card">
-            <h2 class="card-heading">Exam Notes &amp; Traps</h2>
-            <ul id="exam-notes" class="notes-list"></ul>
-            <div id="related-block" class="related-block hidden">
-              <h3 class="sub-heading">Related 3D Models</h3>
-              <div id="related-chips" class="related-chips"></div>
-            </div>
-          </article>
+      <!-- Compact Site Footer (Credits, Ko-fi & Support via UPI) -->
+      <footer class="site-footer">
+        <div class="footer-left">
+          <span class="made-by-wrap">Made by <a href="https://github.com/SBP359" target="_blank" rel="noopener noreferrer" class="sbp-logo-link" title="sbp359 on GitHub"><img src="assets/sbp359-logo-light.png" alt="SBP359" class="sbp-logo logo-for-light" /><img src="assets/sbp359-logo.png" alt="SBP359" class="sbp-logo logo-for-dark" /></a></span>
+          <span class="sep">&middot;</span>
+          <span class="desktop-only">Class 11 &amp; 12 Chemistry 3D Atlas</span>
         </div>
-
-        <div class="nav-footer-row">
-          <button id="prev-concept-btn" class="nav-jump-btn">&larr; Previous</button>
-          <span id="position-indicator" class="position-indicator"></span>
-          <button id="next-concept-btn" class="nav-jump-btn">Next &rarr;</button>
+        <div class="footer-links">
+          <a href="https://github.com/SBP359" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <span class="sep">&middot;</span>
+          <a href="https://ko-fi.com/sbp359" target="_blank" rel="noopener noreferrer">Ko-fi</a>
+          <span class="kofi-widget-slot" id="kofi-widget-slot">
+            <script type="text/javascript" src="https://storage.ko-fi.com/cdn/widget/Widget_2.js"></script>
+            <script type="text/javascript">
+              if (typeof kofiwidget2 !== 'undefined') {
+                kofiwidget2.init('Support me on Ko-fi', '#72a4f2', 'A0S22AIZ7L');
+                kofiwidget2.draw();
+              }
+            </script>
+          </span>
+          <button id="footer-gpay-btn" class="gpay-pill-btn" title="Support via UPI">
+            <img src="assets/gpay-icon.png" alt="GPay" class="gpay-btn-icon" />
+            <span>Support via UPI</span>
+          </button>
         </div>
-
-        <footer class="site-footer">
-          <div class="footer-left">
-            <span class="made-by-wrap">Made by <a href="https://github.com/SBP359" target="_blank" rel="noopener noreferrer" class="sbp-logo-link" title="sbp359 on GitHub"><img src="assets/sbp359-logo-light.png" alt="SBP359" class="sbp-logo logo-for-light" /><img src="assets/sbp359-logo.png" alt="SBP359" class="sbp-logo logo-for-dark" /></a></span>
-            <span class="sep">&middot;</span>
-            <span>Class 11 &amp; 12 Chemistry 3D Atlas</span>
-          </div>
-          <div class="footer-links">
-            <a href="https://github.com/SBP359" target="_blank" rel="noopener noreferrer">GitHub: SBP359</a>
-            <span class="sep">&middot;</span>
-            <a href="https://ko-fi.com/sbp359" target="_blank" rel="noopener noreferrer">Ko-fi: sbp359</a>
-            <span class="kofi-widget-slot" id="kofi-widget-slot">
-              <script type="text/javascript" src="https://storage.ko-fi.com/cdn/widget/Widget_2.js"></script>
-              <script type="text/javascript">
-                if (typeof kofiwidget2 !== 'undefined') {
-                  kofiwidget2.init('Support me on Ko-fi', '#72a4f2', 'A0S22AIZ7L');
-                  kofiwidget2.draw();
-                }
-              </script>
-            </span>
-            <button id="footer-gpay-btn" class="gpay-pill-btn" title="Support via UPI">
-              <img src="assets/gpay-icon.png" alt="GPay" class="gpay-btn-icon" />
-              <span>Support via UPI</span>
-            </button>
-          </div>
-        </footer>
-      </section>
+      </footer>
     </main>
   </div>
 

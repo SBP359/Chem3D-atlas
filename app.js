@@ -131,28 +131,129 @@
     s = expandCmd(s, '\\frac', (n, d) => `<span class="mfrac"><span class="mnum">${n}</span><span class="mden">${d}</span></span>`);
     s = expandCmd(s, '\\sqrt', (a) => `<span class="msqrt">√<span class="msqrt-rad">${a}</span></span>`);
     s = expandCmd(s, '\\text', (a) => `<span class="mrm">${a}</span>`);
+    s = expandCmd(s, '\\mathrm', (a) => `<span class="mrm">${a}</span>`);
     s = s
       .replace(/\\left|\\right|\\;|\\,|\\quad|\\!/g, ' ')
       .replace(/\\delta/g, 'δ').replace(/\\Delta/g, 'Δ').replace(/\\mu/g, 'μ').replace(/\\pi/g, 'π')
       .replace(/\\sigma/g, 'σ').replace(/\\theta/g, 'θ').replace(/\\psi/g, 'ψ').replace(/\\lambda/g, 'λ')
-      .replace(/\^\\circ/g, '°').replace(/\\circ/g, '°').replace(/\\to/g, '→').replace(/\\leftrightarrow/g, '↔')
+      .replace(/\^\\circ/g, '°').replace(/\\circ/g, '°').replace(/\\longrightarrow|\\to/g, '<span class="chem-arrow">⟶</span>').replace(/\\rightleftharpoons/g, '<span class="chem-arrow">⇌</span>').replace(/\\longleftrightarrow|\\leftrightarrow/g, '<span class="chem-arrow">↔</span>').replace(/\\Rightarrow/g, '<span class="chem-arrow">⇒</span>').replace(/\\cdots/g, '···').replace(/\\cdot/g, '·').replace(/\\times/g, '×').replace(/\\ddagger/g, '‡')
       .replace(/\^\{([^}]+)\}/g, '<sup>$1</sup>').replace(/\^([0-9a-zA-Z'\-\+])/g, '<sup>$1</sup>')
       .replace(/_\{([^}]+)\}/g, '<sub>$1</sub>').replace(/_([0-9a-zA-Z])/g, '<sub>$1</sub>')
       .replace(/[{}]/g, '');
     return `<span class="math-expr">${s}</span>`;
   }
 
+  const SUB_MAP = { '₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9','ₐ':'a','ₑ':'e','ᵢ':'i','ₙ':'n','ₓ':'x' };
+  const SUP_MAP = { '⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁺':'+','⁻':'-','ⁿ':'n','ⁱ':'i' };
+
+  function normalizeUnicodeScriptsToTeX(str) {
+    return str
+      .replace(/[₀₁₂₃₄₅₆₇₈₉ₐₑᵢₙₓ]+/g, (m) => '_{' + m.split('').map((c) => SUB_MAP[c] || c).join('') + '}')
+      .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ]+/g, (m) => '^{' + m.split('').map((c) => SUP_MAP[c] || c).join('') + '}')
+      .replace(/‡/g, '^{\\ddagger}')
+      .replace(/°/g, '^{\\circ}');
+  }
+
+  function chemStrToTeX(raw) {
+    let s = normalizeUnicodeScriptsToTeX(String(raw || '').trim());
+    // Convert common flat fractions into true LaTeX \frac{num}{den}
+    s = s
+      .replace(/\(([^()]+)\)\s*\/\s*\(([^()]+)\)/g, '\\frac{$1}{$2}')
+      .replace(/\(([^()]+)\)\s*\/\s*([A-Za-z0-9_^{}\\.]+)/g, '\\frac{$1}{$2}')
+      .replace(/(√[0-9]+\s*[A-Za-z]|[A-Za-z0-9_]+)\s*\/\s*([A-Za-z0-9_]+)/g, (full, a, b) => {
+        if (/^(w|v|s|l|g|aq|or|and)$/i.test(a) || /^(w|v|s|l|g|aq|or|and)$/i.test(b)) return full;
+        return `\\frac{${a}}{${b}}`;
+      });
+    // Convert symbols to LaTeX commands
+    s = s
+      .replace(/···/g, '\\cdots ')
+      .replace(/⇌/g, ' \\rightleftharpoons ')
+      .replace(/→/g, ' \\longrightarrow ')
+      .replace(/↔/g, ' \\longleftrightarrow ')
+      .replace(/⇒/g, ' \\Rightarrow ')
+      .replace(/·/g, ' \\cdot ')
+      .replace(/×/g, ' \\times ')
+      .replace(/−|–/g, '-')
+      .replace(/√([0-9]+|[a-zA-Z])/g, '\\sqrt{$1}')
+      .replace(/Δ/g, '\\Delta ')
+      .replace(/π/g, '\\pi ')
+      .replace(/χ/g, '\\chi ')
+      .replace(/λ/g, '\\lambda ')
+      .replace(/ν/g, '\\nu ')
+      .replace(/θ/g, '\\theta ')
+      .replace(/α/g, '\\alpha ')
+      .replace(/β/g, '\\beta ')
+      .replace(/γ/g, '\\gamma ')
+      .replace(/σ/g, '\\sigma ')
+      .replace(/μ/g, '\\mu ')
+      .replace(/ψ/g, '\\psi ')
+      .replace(/δ/g, '\\delta ')
+      .replace(/∞/g, '\\infty ')
+      .replace(/≈/g, '\\approx ')
+      .replace(/≤/g, '\\le ')
+      .replace(/≥/g, '\\ge ')
+      .replace(/≠/g, '\\ne ')
+      .replace(/\|\|/g, '\\;\\|\\;')
+      .replace(/_([a-zA-Z]{2,})/g, '_{\\text{$1}}')
+      .replace(/\b(log|ln|sin|cos|tan|exp)\b/g, '\\$1');
+    // Keep chemical element tokens & state tags upright (IUPAC LaTeX standard)
+    s = s.replace(/\((s|l|g|aq)\)/g, '(\\mathrm{$1})');
+    s = s.replace(/(?<![\\a-zA-Z])(Cl|Br|Na|Mg|Al|Ca|Fe|Cu|Zn|Ag|Au|Pb|Pt|Cs|Li|Si|Mn|Cr|Ni|Co|Sn|Hg|Ba|Sr|Be|Ti|He|Ne|Ar|Kr|Xe|CH|OH|HO|NH|NO|SO|CO|PO|CN|Nu|LG|Ph|Me|Et|KCl|NaCl|CaCl|ZnS|CaF|NaO|HCl|HNO|HSO|NaOH|KOH|DMSO|DMF|C|H|O|N|S|P|F|I|B|K)(?![a-z])/g, '\\mathrm{$1}');
+    return s;
+  }
+
+  function renderTeX(tex, displayMode = false) {
+    if (window.katex && typeof window.katex.renderToString === 'function') {
+      try {
+        return window.katex.renderToString(tex, { displayMode, throwOnError: false, strict: false });
+      } catch (_) {}
+    }
+    return texToStackedHTML(tex);
+  }
+
+  // Dedicated Chemical Equation & Formula Renderer (always renders in crisp LaTeX!)
+  function renderChemEquation(raw, displayMode = false) {
+    if (!raw) return '';
+    if (raw.includes('$')) return renderMathString(raw, displayMode);
+    // If string is pure chemical/math expression (no long English sentence), render fully via LaTeX!
+    const wordCount = (raw.match(/\b[a-z]{4,}\b/g) || []).length;
+    if (wordCount <= 3) {
+      return renderTeX(chemStrToTeX(raw), displayMode);
+    }
+    return renderMathString(raw, displayMode);
+  }
+
+  // Upgrade Unicode subscripts/superscripts & reaction arrows inside prose to crisp STIX LaTeX spans
+  function formatInlineChemProse(text) {
+    return text
+      .replace(/([A-Za-z0-9\)\]])([₀₁₂₃₄₅₆₇₈₉ₐₑᵢₙₓ]+)/g, (_, b, sub) =>
+        `${b}<sub>${sub.split('').map((c) => SUB_MAP[c] || c).join('')}</sub>`)
+      .replace(/([A-Za-z0-9\)\]>])([⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ]+)/g, (_, b, sup) =>
+        `${b}<sup>${sup.split('').map((c) => SUP_MAP[c] || c).join('')}</sup>`)
+      .replace(/‡/g, '<sup>‡</sup>')
+      .replace(/(→|⇌|↔|⇒)/g, '<span class="chem-arrow">$1</span>');
+  }
+
   function renderMathString(raw, displayMode = false) {
     if (!raw) return '';
-    return raw.replace(/\$\$([^$]+)\$\$|\$([^$]+)\$/g, (_m, disp, inl) => {
-      const tex = (disp || inl || '').trim();
-      const isDisp = Boolean(disp) || displayMode;
-      if (window.katex && typeof window.katex.renderToString === 'function') {
-        try { return window.katex.renderToString(tex, { displayMode: isDisp, throwOnError: false }); }
-        catch (_) {}
+    // First render explicit $...$ or $$...$$ LaTeX blocks
+    const parts = raw.split(/(\$\$[^$]+\$\$|\$[^$]+\$)/g);
+    return parts.map((part) => {
+      if (part.startsWith('$$') && part.endsWith('$$')) {
+        return renderTeX(part.slice(2, -2).trim(), true);
       }
-      return texToStackedHTML(tex);
-    });
+      if (part.startsWith('$') && part.endsWith('$')) {
+        return renderTeX(part.slice(1, -1).trim(), displayMode);
+      }
+      // Auto-upgrade embedded flat formula equations inside prose/cards (e.g. d = (Z × M) / (a³ × NA))
+      let out = part.replace(/\(([^()]{2,26})\)\s*\/\s*\(([^()]{2,26})\)/g, (_m, n, d) =>
+        `<span class="mfrac"><span class="mnum">${formatInlineChemProse(n)}</span><span class="mden">${formatInlineChemProse(d)}</span></span>`
+      );
+      out = out.replace(/(√[0-9]+\s*[a-zA-Z])\s*\/\s*([0-9]+|[a-zA-Z])/g, (_m, n, d) =>
+        `<span class="mfrac"><span class="mnum">${n}</span><span class="mden">${d}</span></span>`
+      );
+      return formatInlineChemProse(out);
+    }).join('');
   }
 
   const engine = new window.Chem3DEngine(els.threeContainer, els.labelsLayer);
@@ -291,7 +392,7 @@
     const simType = s.simType || '';
     const latType = s.latticeType || '';
     els.dynamicControls.innerHTML = '';
-    const panelEl = document.querySelector('.lab-panel');
+    const panelEl = document.getElementById('panel-scroll');
     if (panelEl) panelEl.scrollTop = 0;
 
     // 1. Electrochemistry Material & Nernst Lab (Live Electrode Colors, Flow Speed/Direction, Solution Ion Density)
@@ -546,6 +647,23 @@
     els.simBar.classList.add('hidden');
   }
 
+
+  function setPanelTab(tabName) {
+    document.querySelectorAll('#panel-tabs .ptab-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+    ['lab', 'info', 'exam'].forEach((t) => {
+      const pane = document.getElementById('pane-' + t);
+      if (pane) pane.classList.toggle('active', t === tabName);
+    });
+    const sc = document.getElementById('panel-scroll');
+    if (sc) sc.scrollTop = 0;
+  }
+
+  document.querySelectorAll('#panel-tabs .ptab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setPanelTab(btn.dataset.tab));
+  });
+
   function updateMechUI(progress) {
     const ms = engine.mechState;
     if (!ms.stages || !ms.stages.length) return;
@@ -580,7 +698,7 @@
       <span class="tag-pill ${item.type === 'mechanism' ? 'tag-mech' : 'tag-cls'}">${typeLabel}</span>
     `;
     els.conceptTitle.innerHTML = renderMathString(item.title);
-    els.conceptFormula.innerHTML = renderMathString(item.formula || '');
+    els.conceptFormula.innerHTML = renderChemEquation(item.formula || '');
     els.btnBookmark.classList.toggle('active', state.bookmarks.has(item.id));
 
     const orbitalType = (item.scene || {}).orbitalType || '';
@@ -610,8 +728,15 @@
       els.mechBar.classList.add('hidden');
     }
 
+    const hasInteractive = !els.simBar.classList.contains('hidden') || !els.mechBar.classList.contains('hidden');
+    const labDot = document.getElementById('tab-dot-lab');
+    const labEmpty = document.getElementById('lab-empty-note');
+    if (labDot) labDot.classList.toggle('hidden', !hasInteractive);
+    if (labEmpty) labEmpty.classList.toggle('hidden', hasInteractive);
+    setPanelTab(hasInteractive ? 'lab' : 'info');
+
     els.statsStrip.innerHTML = (item.stats || []).map(([k, v]) => `
-      <div class="tele-card"><div class="tele-label">${k}</div><div class="tele-value">${renderMathString(v)}</div></div>
+      <div class="tele-card"><div class="tele-label">${k}</div><div class="tele-value">${renderChemEquation(v)}</div></div>
     `).join('');
     els.conceptSummary.innerHTML = renderMathString(item.summary || '');
 
