@@ -13,9 +13,8 @@ An interactive, fast, zero-build 3D Chemistry Visual Atlas and Animated Reaction
 - **Instant Indexing & Search** (`/` shortcut) across names, formulas, chapters, reagents, and exam traps
 - **Class (11/12) · Branch (PC/IOC/OC) · Chapter · Category** filters + local Bookmarks + Dark/Light mode
 
-## Running Locally or Hosting on GitHub Pages
-1. **Local**: Simply unzip and double-click `index.html` in any modern browser (no server or build step required; requires internet once to load Three.js from CDN).
-2. **GitHub Pages**: Push this folder to a repository and enable Pages from the root branch.
+## Live Demo
+- [Chem3D Atlas](https://sbp359.github.io/Chem3D-atlas)
 
 ---
 Made by **sbp359** · [GitHub: SBP359](https://github.com/SBP359) · [Ko-fi: sbp359](https://ko-fi.com/sbp359)

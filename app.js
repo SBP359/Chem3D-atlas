@@ -1,4 +1,4 @@
-/* Chem3D Atlas v2 — Search Index, Filters, KaTeX LaTeX, Electron Cloud, Sim Sliders, Periodic Table Modal & Ko-fi 20-Model Popup */
+/* Chem3D Atlas Studio Workbench Controller — Synchronous KaTeX + Stacked Fractions, Dark 3D Stage, Docked Lab Panel, Periodic Table, Ko-fi & Support via UPI */
 (function () {
   'use strict';
 
@@ -57,11 +57,8 @@
     btnResetCam: document.getElementById('btn-reset-cam'),
     cloudLegend: document.getElementById('cloud-legend'),
     simBar: document.getElementById('sim-bar'),
-    simTemp: document.getElementById('sim-temp'),
-    simTempVal: document.getElementById('sim-temp-val'),
-    simCatWrap: document.getElementById('sim-cat-wrap'),
-    simCat: document.getElementById('sim-cat'),
-    simCatVal: document.getElementById('sim-cat-val'),
+    simBarTitle: document.getElementById('sim-bar-title'),
+    dynamicControls: document.getElementById('dynamic-controls'),
     simReadout: document.getElementById('sim-readout'),
     mechBar: document.getElementById('mech-bar'),
     mechPrev: document.getElementById('mech-prev'),
@@ -71,7 +68,6 @@
     mechScrubber: document.getElementById('mech-scrubber'),
     mechStepLabel: document.getElementById('mech-step-label'),
     mechCaption: document.getElementById('mech-caption'),
-    inspector: document.getElementById('inspector'),
     statsStrip: document.getElementById('stats-strip'),
     conceptSummary: document.getElementById('concept-summary'),
     reactionBlock: document.getElementById('reaction-block'),
@@ -79,7 +75,6 @@
     rxnMeta: document.getElementById('rxn-meta'),
     stepsList: document.getElementById('steps-list'),
     examNotes: document.getElementById('exam-notes'),
-    tagsBlock: document.getElementById('tags-block'),
     relatedBlock: document.getElementById('related-block'),
     relatedChips: document.getElementById('related-chips'),
     prevBtn: document.getElementById('prev-concept-btn'),
@@ -93,25 +88,76 @@
     kofiModal: document.getElementById('kofi-modal'),
     kofiMilestonePill: document.getElementById('kofi-milestone-pill'),
     kofiClose: document.getElementById('kofi-close'),
-    kofiLater: document.getElementById('kofi-later')
+    kofiLater: document.getElementById('kofi-later'),
+    popupGpayToggle: document.getElementById('popup-gpay-toggle'),
+    popupUpiQrBox: document.getElementById('popup-upi-qr-box'),
+    footerGpayBtn: document.getElementById('footer-gpay-btn'),
+    upiModal: document.getElementById('upi-modal'),
+    upiClose: document.getElementById('upi-close')
   };
 
-  const engine = new window.Chem3DEngine(els.threeContainer, els.labelsLayer);
-  engine.darkMode = document.documentElement.getAttribute('data-theme') === 'dark';
-
-  function renderLatex(targetEl) {
-    if (typeof window.renderMathInElement === 'function' && targetEl) {
-      try {
-        window.renderMathInElement(targetEl, {
-          delimiters: [
-            { left: '$$', right: '$$', display: true },
-            { left: '$', right: '$', display: false }
-          ],
-          throwOnError: false
-        });
-      } catch (_) {}
-    }
+  function texToStackedHTML(tex) {
+    let s = tex;
+    const readGroup = (str, start) => {
+      if (str[start] !== '{') return [str[start] || '', start + 1];
+      let d = 0, i = start;
+      for (; i < str.length; i++) {
+        if (str[i] === '{') d++;
+        else if (str[i] === '}') { d--; if (d === 0) return [str.slice(start + 1, i), i + 1]; }
+      }
+      return [str.slice(start + 1), str.length];
+    };
+    const expandCmd = (str, cmd, fn) => {
+      let out = '', i = 0;
+      while (i < str.length) {
+        const idx = str.indexOf(cmd, i);
+        if (idx === -1) { out += str.slice(i); break; }
+        out += str.slice(i, idx);
+        let p = idx + cmd.length;
+        while (str[p] === ' ') p++;
+        if (cmd === '\\frac') {
+          const [num, p1] = readGroup(str, p);
+          const [den, p2] = readGroup(str, p1);
+          out += fn(texToStackedHTML(num), texToStackedHTML(den));
+          i = p2;
+        } else {
+          const [arg, p1] = readGroup(str, p);
+          out += fn(texToStackedHTML(arg));
+          i = p1;
+        }
+      }
+      return out;
+    };
+    s = expandCmd(s, '\\frac', (n, d) => `<span class="mfrac"><span class="mnum">${n}</span><span class="mden">${d}</span></span>`);
+    s = expandCmd(s, '\\sqrt', (a) => `<span class="msqrt">√<span class="msqrt-rad">${a}</span></span>`);
+    s = expandCmd(s, '\\text', (a) => `<span class="mrm">${a}</span>`);
+    s = s
+      .replace(/\\left|\\right|\\;|\\,|\\quad|\\!/g, ' ')
+      .replace(/\\delta/g, 'δ').replace(/\\Delta/g, 'Δ').replace(/\\mu/g, 'μ').replace(/\\pi/g, 'π')
+      .replace(/\\sigma/g, 'σ').replace(/\\theta/g, 'θ').replace(/\\psi/g, 'ψ').replace(/\\lambda/g, 'λ')
+      .replace(/\^\\circ/g, '°').replace(/\\circ/g, '°').replace(/\\to/g, '→').replace(/\\leftrightarrow/g, '↔')
+      .replace(/\^\{([^}]+)\}/g, '<sup>$1</sup>').replace(/\^([0-9a-zA-Z'\-\+])/g, '<sup>$1</sup>')
+      .replace(/_\{([^}]+)\}/g, '<sub>$1</sub>').replace(/_([0-9a-zA-Z])/g, '<sub>$1</sub>')
+      .replace(/[{}]/g, '');
+    return `<span class="math-expr">${s}</span>`;
   }
+
+  function renderMathString(raw, displayMode = false) {
+    if (!raw) return '';
+    return raw.replace(/\$\$([^$]+)\$\$|\$([^$]+)\$/g, (_m, disp, inl) => {
+      const tex = (disp || inl || '').trim();
+      const isDisp = Boolean(disp) || displayMode;
+      if (window.katex && typeof window.katex.renderToString === 'function') {
+        try { return window.katex.renderToString(tex, { displayMode: isDisp, throwOnError: false }); }
+        catch (_) {}
+      }
+      return texToStackedHTML(tex);
+    });
+  }
+
+  const engine = new window.Chem3DEngine(els.threeContainer, els.labelsLayer);
+  // Always render dark-stage high-contrast bonds & clouds inside the dark studio viewport!
+  engine.darkMode = true;
 
   function saveBookmarks() {
     try { localStorage.setItem('chem3d_bookmarks', JSON.stringify(Array.from(state.bookmarks))); } catch (_) {}
@@ -163,7 +209,7 @@
     });
     const hasFilter = state.cls !== 'ALL' || state.branch !== 'ALL' || state.type !== 'ALL' || state.chapter !== 'ALL' || state.query.trim() !== '' || state.onlyBookmarks;
     els.resetFiltersBtn.classList.toggle('hidden', !hasFilter);
-    els.resultCount.textContent = `Showing ${state.filtered.length} of ${DATA.length}`;
+    els.resultCount.textContent = `${state.filtered.length} of ${DATA.length} models`;
     renderSidebarList();
     updateNavButtons();
   }
@@ -176,7 +222,7 @@
     }
     const groups = new Map();
     state.filtered.forEach((item) => {
-      const gKey = `Class ${item.cls} · ${item.branch} · ${item.chapter}`;
+      const gKey = `Class ${item.cls} · ${item.chapter}`;
       if (!groups.has(gKey)) groups.set(gKey, []);
       groups.get(gKey).push(item);
     });
@@ -191,33 +237,186 @@
         btn.className = 'concept-item' + (item.id === state.activeId ? ' active' : '');
         btn.dataset.id = item.id;
         const mechBadge = item.type === 'mechanism' ? '<span class="tag-pill tag-mech">MECH</span>' : '';
-        const cleanFormula = (item.formula || item.chapter).replace(/\$|\\text\{|\}|\\;|\\quad/g, '');
         btn.innerHTML = `
-          <div class="item-main">
-            <div class="item-title">${item.title}</div>
-            <div class="item-sub">${cleanFormula}</div>
-          </div>
-          <div class="item-badges">${mechBadge}<span class="tag-pill tag-${item.branch}">${item.branch}</span></div>
+          <span class="item-title">${item.title}</span>
+          <span class="item-badges">${mechBadge}<span class="tag-pill tag-${item.branch}">${item.branch}</span></span>
         `;
-        btn.addEventListener('click', () => {
-          selectConcept(item.id, true, true);
-          closeMobileSidebar();
-        });
+        btn.addEventListener('click', () => { selectConcept(item.id, true, true); closeMobileSidebar(); });
         frag.appendChild(btn);
       });
     });
     els.conceptList.appendChild(frag);
   }
 
-  function updateSimReadout(simType) {
-    const T = engine.simParams.temp;
-    const cat = engine.simParams.catalyst;
-    const vRatio = Math.sqrt(T / 300).toFixed(2);
-    if (simType === 'pes_catalyst') {
-      els.simReadout.textContent = `Ea lowered by ${Math.round(cat * 0.55)}% · T = ${T} K`;
-    } else {
-      els.simReadout.textContent = `v_rms = ${vRatio}× (vs 300 K) · KE = ${((T / 300) * 3.74).toFixed(2)} kJ/mol`;
+  const ANODES = [
+    { name: 'Zn | Zn²⁺ (−0.76 V)', E: -0.76, col: 0x94a3b8, lbl: 'Zn Anode' },
+    { name: 'Mg | Mg²⁺ (−2.36 V)', E: -2.36, col: 0xd1d5db, lbl: 'Mg Anode' },
+    { name: 'Fe | Fe²⁺ (−0.44 V)', E: -0.44, col: 0x78716c, lbl: 'Fe Anode' },
+    { name: 'Ni | Ni²⁺ (−0.25 V)', E: -0.25, col: 0xa8a29e, lbl: 'Ni Anode' },
+    { name: 'H₂ | H⁺ SHE (0.00 V)', E: 0.00, col: 0xe2e8f0, lbl: 'Pt (SHE)' }
+  ];
+  const CATHODES = [
+    { name: 'Cu²⁺ | Cu (+0.34 V)', E: 0.34, col: 0xc88033, lbl: 'Cu Cathode' },
+    { name: 'Ag⁺ | Ag (+0.80 V)', E: 0.80, col: 0xe5e7eb, lbl: 'Ag Cathode' },
+    { name: 'Au³⁺ | Au (+1.50 V)', E: 1.50, col: 0xfacc15, lbl: 'Au Cathode' },
+    { name: 'Fe³⁺ | Fe²⁺ (+0.77 V)', E: 0.77, col: 0x9ca3af, lbl: 'Pt (Fe³⁺)' },
+    { name: 'H⁺ | H₂ SHE (0.00 V)', E: 0.00, col: 0xe2e8f0, lbl: 'Pt (SHE)' }
+  ];
+  const SOLUTES = [
+    { name: 'Urea / Glucose (i = 1)', i: 1.0 },
+    { name: 'NaCl (i = 2)', i: 2.0 },
+    { name: 'CaCl₂ (i = 3)', i: 3.0 },
+    { name: 'Al₂(SO₄)₃ (i = 5)', i: 5.0 },
+    { name: 'CH₃COOH in Benzene (i = 0.5)', i: 0.5 }
+  ];
+  const GASES = [
+    { name: 'H₂ (M = 2 g/mol)', M: 2 },
+    { name: 'He (M = 4 g/mol)', M: 4 },
+    { name: 'N₂ (M = 28 g/mol)', M: 28 },
+    { name: 'O₂ (M = 32 g/mol)', M: 32 },
+    { name: 'CO₂ (M = 44 g/mol)', M: 44 }
+  ];
+
+  function renderCalcRows(rows) {
+    els.simReadout.innerHTML = rows.map(([expr, res]) =>
+      `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-bottom:1px dashed var(--border);">
+        <span>${renderMathString(expr)}</span>
+        <strong style="color:var(--primary);white-space:nowrap;">${res}</strong>
+      </div>`
+    ).join('');
+  }
+
+  function buildInteractiveChemLab(item) {
+    const s = item.scene || {};
+    const simType = s.simType || '';
+    const latType = s.latticeType || '';
+    els.dynamicControls.innerHTML = '';
+
+    // 1. Electrochemistry Material & Nernst Lab
+    if (['daniell_cell','she_cell','electrolytic_cell','fuel_cell','lead_battery'].includes(simType)) {
+      els.simBar.classList.remove('hidden');
+      els.simBarTitle.textContent = 'Electrochemistry & Nernst Lab';
+      const st = { an: 0, cat: 0, cAn: 1.0, cCat: 1.0 };
+      els.dynamicControls.innerHTML = `
+        <div class="slider-item"><label class="slider-label">Anode Material</label><select id="ec-an">${ANODES.map((x,i)=>`<option value="${i}">${x.name}</option>`).join('')}</select></div>
+        <div class="slider-item"><label class="slider-label">Cathode Material</label><select id="ec-cat">${CATHODES.map((x,i)=>`<option value="${i}">${x.name}</option>`).join('')}</select></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">[Anode Ion]</label><span id="ec-can-v" class="slider-val">1.00 M</span></div><input id="ec-can" type="range" min="0.01" max="2.0" step="0.05" value="1.0" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">[Cathode Ion]</label><span id="ec-ccat-v" class="slider-val">1.00 M</span></div><input id="ec-ccat" type="range" min="0.01" max="2.0" step="0.05" value="1.0" /></div>
+      `;
+      const update = () => {
+        const an = ANODES[st.an], cat = CATHODES[st.cat];
+        const E0 = cat.E - an.E;
+        const Q = st.cAn / Math.max(0.005, st.cCat);
+        const Ecell = E0 - (0.0591 / 2) * Math.log10(Q);
+        const dG = -2 * 96.485 * E0;
+        engine.setSimParams({ anCol: an.col, catCol: cat.col, anLabel: an.lbl, catLabel: cat.lbl });
+        renderCalcRows([
+          [`$E^\\circ_{\\text{cell}} = ${cat.E} - (${an.E})$`, `${E0.toFixed(2)} V`],
+          [`$E = E^\\circ - \\frac{0.0591}{2}\\log\\frac{${st.cAn.toFixed(2)}}{${st.cCat.toFixed(2)}}$`, `${Ecell.toFixed(3)} V`],
+          [`$\\Delta G^\\circ = -nFE^\\circ$`, `${dG.toFixed(1)} kJ/mol`]
+        ]);
+      };
+      document.getElementById('ec-an').addEventListener('change', (e) => { st.an = +e.target.value; update(); });
+      document.getElementById('ec-cat').addEventListener('change', (e) => { st.cat = +e.target.value; update(); });
+      document.getElementById('ec-can').addEventListener('input', (e) => { st.cAn = +e.target.value; document.getElementById('ec-can-v').textContent = `${st.cAn.toFixed(2)} M`; update(); });
+      document.getElementById('ec-ccat').addEventListener('input', (e) => { st.cCat = +e.target.value; document.getElementById('ec-ccat-v').textContent = `${st.cCat.toFixed(2)} M`; update(); });
+      update();
+      return;
     }
+
+    // 2. Solutions & Colligative Properties Lab
+    if (['osmosis','bp_elevation','fp_depression','raoult_surface','molarity_box'].includes(simType)) {
+      els.simBar.classList.remove('hidden');
+      els.simBarTitle.textContent = 'Solutions & Colligative Lab';
+      const st = { sol: 1, m: 0.5, T: 298 };
+      els.dynamicControls.innerHTML = `
+        <div class="slider-item"><label class="slider-label">Solute Electrolyte</label><select id="sol-pick">${SOLUTES.map((x,i)=>`<option value="${i}" ${i===1?'selected':''}>${x.name}</option>`).join('')}</select></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Molality (m)</label><span id="sol-m-v" class="slider-val">0.50 m</span></div><input id="sol-m" type="range" min="0.1" max="3.0" step="0.1" value="0.5" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Temperature (T)</label><span id="sol-t-v" class="slider-val">298 K</span></div><input id="sol-t" type="range" min="273" max="373" step="5" value="298" /></div>
+      `;
+      const update = () => {
+        const iVal = SOLUTES[st.sol].i;
+        const dTb = iVal * 0.52 * st.m;
+        const dTf = iVal * 1.86 * st.m;
+        const pi = iVal * st.m * 0.0821 * st.T;
+        renderCalcRows([
+          [`$\\Delta T_b = i K_b m$`, `+${dTb.toFixed(2)} K`],
+          [`$\\Delta T_f = i K_f m$`, `−${dTf.toFixed(2)} K`],
+          [`$\\pi = i C R T$`, `${pi.toFixed(2)} atm`]
+        ]);
+      };
+      document.getElementById('sol-pick').addEventListener('change', (e) => { st.sol = +e.target.value; update(); });
+      document.getElementById('sol-m').addEventListener('input', (e) => { st.m = +e.target.value; document.getElementById('sol-m-v').textContent = `${st.m.toFixed(2)} m`; update(); });
+      document.getElementById('sol-t').addEventListener('input', (e) => { st.T = +e.target.value; document.getElementById('sol-t-v').textContent = `${st.T} K`; update(); });
+      update();
+      return;
+    }
+
+    // 3. Solid State Crystal Lattice Density Calculator
+    if (item.type === 'lattice' && ['sc','bcc','fcc','nacl','cscl','zns','caf2','na2o'].includes(latType)) {
+      els.simBar.classList.remove('hidden');
+      els.simBarTitle.textContent = 'Crystal Unit Cell Calculator';
+      const Zmap = { sc: 1, bcc: 2, fcc: 4, nacl: 4, cscl: 1, zns: 4, caf2: 4, na2o: 4 };
+      const Z = Zmap[latType] || 4;
+      const st = { a: 400, M: 58.5 };
+      els.dynamicControls.innerHTML = `
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Edge Length (a)</label><span id="lat-a-v" class="slider-val">400 pm</span></div><input id="lat-a" type="range" min="280" max="650" step="10" value="400" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Molar Mass (M)</label><span id="lat-m-v" class="slider-val">58.5 g/mol</span></div><input id="lat-m" type="range" min="20" max="210" step="2" value="58.5" /></div>
+      `;
+      const update = () => {
+        const aCm = st.a * 1e-10;
+        const dens = (Z * st.M) / (Math.pow(aCm, 3) * 6.022e23);
+        const r = latType === 'sc' ? st.a / 2 : (latType === 'bcc' ? (Math.sqrt(3) * st.a) / 4 : (Math.sqrt(2) * st.a) / 4);
+        renderCalcRows([
+          [`$d = \\frac{Z\\cdot M}{a^3 N_A}\\;(Z=${Z})$`, `${dens.toFixed(2)} g/cm³`],
+          [`Atom Radius $r$`, `${r.toFixed(1)} pm`]
+        ]);
+      };
+      document.getElementById('lat-a').addEventListener('input', (e) => { st.a = +e.target.value; document.getElementById('lat-a-v').textContent = `${st.a} pm`; update(); });
+      document.getElementById('lat-m').addEventListener('input', (e) => { st.M = +e.target.value; document.getElementById('lat-m-v').textContent = `${st.M} g/mol`; update(); });
+      update();
+      return;
+    }
+
+    // 4. Physical Chemistry Gas, Kinetics & Catalyst Lab
+    if (['gas_box','equilibrium_box','le_chatelier','collision_theory','entropy_diffusion','maxwell_boltzmann','arrhenius_3d','vdw_surface','pes_catalyst','first_order_3d'].includes(simType)) {
+      els.simBar.classList.remove('hidden');
+      els.simBarTitle.textContent = simType === 'pes_catalyst' ? 'Kinetics & Catalyst Lab' : 'Gas & Kinetics Lab';
+      const st = { T: 300, gas: 2, cat: 35 };
+      els.dynamicControls.innerHTML = `
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Temperature (T)</label><span id="pc-t-v" class="slider-val">300 K</span></div><input id="pc-t" type="range" min="150" max="900" step="25" value="300" /></div>
+        ${simType === 'pes_catalyst'
+          ? `<div class="slider-item"><div class="slider-top"><label class="slider-label">Catalyst Strength</label><span id="pc-c-v" class="slider-val">35%</span></div><input id="pc-c" type="range" min="0" max="100" step="5" value="35" /></div>`
+          : `<div class="slider-item"><label class="slider-label">Gas Species</label><select id="pc-gas">${GASES.map((g,i)=>`<option value="${i}" ${i===2?'selected':''}>${g.name}</option>`).join('')}</select></div>`
+        }
+      `;
+      const update = () => {
+        engine.setSimParams({ temp: st.T, catalyst: st.cat });
+        const M = GASES[st.gas].M / 1000;
+        const vrms = Math.sqrt((3 * 8.314 * st.T) / M);
+        const ke = 1.5 * 8.314 * st.T / 1000;
+        if (simType === 'pes_catalyst') {
+          const ea = 80 * (1 - st.cat * 0.0055);
+          renderCalcRows([
+            [`$E_a\\;(\\text{catalyzed})$`, `${ea.toFixed(1)} kJ/mol`],
+            [`$T$`, `${st.T} K`],
+            [`Rate Boost $e^{\\Delta E_a/RT}$`, `${Math.exp(((80 - ea) * 1000) / (8.314 * st.T)).toExponential(1)}×`]
+          ]);
+        } else {
+          renderCalcRows([
+            [`$v_{\\text{rms}} = \\sqrt{\\frac{3RT}{M}}$`, `${vrms.toFixed(0)} m/s`],
+            [`$\\text{KE}_{\\text{avg}} = \\frac{3}{2}RT$`, `${ke.toFixed(2)} kJ/mol`]
+          ]);
+        }
+      };
+      document.getElementById('pc-t').addEventListener('input', (e) => { st.T = +e.target.value; document.getElementById('pc-t-v').textContent = `${st.T} K`; update(); });
+      const cg = document.getElementById('pc-c'); if (cg) cg.addEventListener('input', (e) => { st.cat = +e.target.value; document.getElementById('pc-c-v').textContent = `${st.cat}%`; update(); });
+      const gg = document.getElementById('pc-gas'); if (gg) gg.addEventListener('change', (e) => { st.gas = +e.target.value; update(); });
+      update();
+      return;
+    }
+
+    els.simBar.classList.add('hidden');
   }
 
   function updateMechUI(progress) {
@@ -240,9 +439,7 @@
     if (pushHash) { try { history.replaceState(null, '', '#' + item.id); } catch (_) {} }
     if (countView && changed) trackModelView();
 
-    els.conceptList.querySelectorAll('.concept-item').forEach((el) => {
-      el.classList.toggle('active', el.dataset.id === item.id);
-    });
+    els.conceptList.querySelectorAll('.concept-item').forEach((el) => el.classList.toggle('active', el.dataset.id === item.id));
 
     const typeLabel = {
       molecule: '3D Molecule', mechanism: 'Animated Mechanism', orbital: 'Orbital / Quantum',
@@ -255,11 +452,10 @@
       <span class="tag-pill tag-cls">${item.chapter}</span>
       <span class="tag-pill ${item.type === 'mechanism' ? 'tag-mech' : 'tag-cls'}">${typeLabel}</span>
     `;
-    els.conceptTitle.textContent = item.title;
-    els.conceptFormula.textContent = item.formula || '';
+    els.conceptTitle.innerHTML = renderMathString(item.title);
+    els.conceptFormula.innerHTML = renderMathString(item.formula || '');
     els.btnBookmark.classList.toggle('active', state.bookmarks.has(item.id));
 
-    // Electron cloud capability & default state
     const orbitalType = (item.scene || {}).orbitalType || '';
     const canCloud = item.type === 'molecule' || item.type === 'complex' ||
       (item.type === 'orbital' && ['1s','2s','2px','2py','2pz','3dxy','3dyz','3dxz','3dx2y2','3dz2','4fz3'].includes(orbitalType));
@@ -276,18 +472,8 @@
     els.btnExtra.textContent = 'Hide LP';
     els.btnExtra.classList.remove('active');
 
-    // Interactive Sim Bar (for dynamic PC models)
-    const simType = (item.scene || {}).simType || '';
-    const interactiveSims = ['gas_box','equilibrium_box','le_chatelier','collision_theory','entropy_diffusion','maxwell_boltzmann','arrhenius_3d','vdw_surface','pes_catalyst','first_order_3d'];
-    if (item.type === 'pc_model' && interactiveSims.includes(simType)) {
-      els.simBar.classList.remove('hidden');
-      els.simCatWrap.classList.toggle('hidden', simType !== 'pes_catalyst');
-      updateSimReadout(simType);
-    } else {
-      els.simBar.classList.add('hidden');
-    }
+    buildInteractiveChemLab(item);
 
-    // Mechanism Bar
     if (item.type === 'mechanism' && item.scene && item.scene.stages) {
       els.mechBar.classList.remove('hidden');
       els.mechScrubber.max = String(item.scene.stages.length - 1);
@@ -297,29 +483,27 @@
       els.mechBar.classList.add('hidden');
     }
 
-    // Inspector content
     els.statsStrip.innerHTML = (item.stats || []).map(([k, v]) => `
-      <div class="stat-box"><div class="stat-label">${k}</div><div class="stat-val">${v}</div></div>
+      <div class="tele-card"><div class="tele-label">${k}</div><div class="tele-value">${renderMathString(v)}</div></div>
     `).join('');
-    els.conceptSummary.textContent = item.summary || '';
+    els.conceptSummary.innerHTML = renderMathString(item.summary || '');
 
     if (item.equation || item.reagents) {
       els.reactionBlock.classList.remove('hidden');
-      els.rxnEq.textContent = item.equation || '';
-      els.rxnMeta.textContent = item.reagents ? `Reagents / Conditions: ${item.reagents}` : '';
+      els.rxnEq.innerHTML = renderMathString(item.equation || '');
+      els.rxnMeta.innerHTML = item.reagents ? `<strong>Reagents:</strong> ${renderMathString(item.reagents)}` : '';
     } else {
       els.reactionBlock.classList.add('hidden');
     }
 
     if (item.steps && item.steps.length) {
       els.stepsList.classList.remove('hidden');
-      els.stepsList.innerHTML = item.steps.map((s) => `<li>${s}</li>`).join('');
+      els.stepsList.innerHTML = item.steps.map((s) => `<li>${renderMathString(s)}</li>`).join('');
     } else {
       els.stepsList.classList.add('hidden');
     }
 
-    els.examNotes.innerHTML = (item.notes || []).map((n) => `<li>${n}</li>`).join('');
-    els.tagsBlock.innerHTML = (item.tags || []).slice(0, 8).map((t) => `<span class="kw-tag">#${t}</span>`).join('');
+    els.examNotes.innerHTML = (item.notes || []).map((n) => `<li>${renderMathString(n)}</li>`).join('');
 
     const rels = (item.related || []).map((rid) => DATA.find((x) => x.id === rid)).filter(Boolean);
     if (rels.length) {
@@ -335,9 +519,6 @@
     } else {
       els.relatedBlock.classList.add('hidden');
     }
-
-    renderLatex(els.conceptFormula);
-    renderLatex(els.inspector);
     updateNavButtons();
   }
 
@@ -345,15 +526,12 @@
     const idx = state.filtered.findIndex((x) => x.id === state.activeId);
     els.prevBtn.disabled = idx <= 0;
     els.nextBtn.disabled = idx < 0 || idx >= state.filtered.length - 1;
-    els.posIndicator.textContent = idx >= 0 ? `${idx + 1} / ${state.filtered.length}` : `${state.filtered.length} items`;
+    els.posIndicator.textContent = idx >= 0 ? `${idx + 1} / ${state.filtered.length}` : `${state.filtered.length} models`;
   }
 
-  function closeMobileSidebar() {
-    els.sidebar.classList.remove('open');
-    els.backdrop.classList.add('hidden');
-  }
+  function closeMobileSidebar() { els.sidebar.classList.remove('open'); els.backdrop.classList.add('hidden'); }
 
-  /* ---------- Interactive 118-Element Periodic Table ---------- */
+  /* Interactive Periodic Table */
   const PTABLE = window.PERIODIC_ELEMENTS || [];
   function renderPeriodicTable() {
     els.ptableGrid.innerHTML = '';
@@ -362,25 +540,15 @@
       const [z, sym, name, mass, grp, per, blk, en, rad, ie] = el;
       const cell = document.createElement('button');
       cell.className = 'pt-cell' + (z === state.selectedElZ ? ' selected' : '');
-      cell.style.gridColumn = String(grp);
-      cell.style.gridRow = String(per);
-      if (mode === 'block') {
-        cell.classList.add('blk-' + blk);
-      } else {
-        let ratio = 0;
-        if (mode === 'en') ratio = en > 0 ? en / 4.0 : 0;
-        else if (mode === 'radius') ratio = Math.min(1, rad / 300);
-        else if (mode === 'ie') ratio = Math.min(1, ie / 2400);
-        const hue = mode === 'radius' ? (220 - ratio * 190) : (210 - ratio * 180);
-        cell.style.background = ratio > 0 ? `hsla(${hue}, 78%, 52%, 0.24)` : 'var(--bg-subtle)';
+      cell.style.gridColumn = String(grp); cell.style.gridRow = String(per);
+      if (mode === 'block') cell.classList.add('blk-' + blk);
+      else {
+        const ratio = mode === 'en' ? (en > 0 ? en / 4.0 : 0) : (mode === 'radius' ? Math.min(1, rad / 300) : Math.min(1, ie / 2400));
+        cell.style.background = ratio > 0 ? `hsla(${215 - ratio * 185}, 78%, 52%, 0.24)` : 'var(--bg-subtle)';
       }
       const subVal = mode === 'en' ? (en || '—') : (mode === 'radius' ? `${rad}` : (mode === 'ie' ? `${ie}` : name));
       cell.innerHTML = `<span class="pt-num">${z}</span><span class="pt-sym">${sym}</span><span class="pt-name">${subVal}</span>`;
-      cell.addEventListener('click', () => {
-        state.selectedElZ = z;
-        renderPeriodicDetail(el);
-        renderPeriodicTable();
-      });
+      cell.addEventListener('click', () => { state.selectedElZ = z; renderPeriodicDetail(el); renderPeriodicTable(); });
       els.ptableGrid.appendChild(cell);
     });
   }
@@ -396,10 +564,10 @@
         </div>
       </div>
       <div class="pt-meta-grid">
-        <div class="pt-meta-item"><span>Atomic Mass</span><strong>${mass} u</strong></div>
+        <div class="pt-meta-item"><span>Mass</span><strong>${mass} u</strong></div>
         <div class="pt-meta-item"><span>Block</span><strong>${blk}-block</strong></div>
-        <div class="pt-meta-item"><span>Electronegativity</span><strong>${en || 'N/A'}</strong></div>
-        <div class="pt-meta-item"><span>Atomic Radius</span><strong>${rad} pm</strong></div>
+        <div class="pt-meta-item"><span>EN</span><strong>${en || 'N/A'}</strong></div>
+        <div class="pt-meta-item"><span>Radius</span><strong>${rad} pm</strong></div>
         <div class="pt-meta-item"><span>1st IE</span><strong>${ie} kJ/mol</strong></div>
       </div>
       <button id="pt-search-el" class="nav-jump-btn">Search "${name}" Models &rarr;</button>
@@ -408,11 +576,8 @@
     if (btn) {
       btn.addEventListener('click', () => {
         els.ptableModal.classList.add('hidden');
-        els.searchInput.value = sym;
-        state.query = sym;
-        els.searchClear.classList.remove('hidden');
-        applyFilters();
-        if (state.filtered.length) selectConcept(state.filtered[0].id, true, true);
+        els.searchInput.value = sym; state.query = sym; els.searchClear.classList.remove('hidden');
+        applyFilters(); if (state.filtered.length) selectConcept(state.filtered[0].id, true, true);
       });
     }
   }
@@ -433,89 +598,53 @@
     });
   });
 
-  // Ko-fi & UPI / GPay modal handlers (QR only shown on click)
-  const footerGpayBtn = document.getElementById('footer-gpay-btn');
-  const upiModal = document.getElementById('upi-modal');
-  const upiClose = document.getElementById('upi-close');
-  const popupGpayToggle = document.getElementById('popup-gpay-toggle');
-  const popupUpiQrBox = document.getElementById('popup-upi-qr-box');
-
-  const closeKofiModal = () => {
-    closeKofiModal(); if (upiModal) upiModal.classList.add('hidden');
-    if (popupUpiQrBox) popupUpiQrBox.classList.add('hidden');
-  };
+  // Ko-fi & UPI Modals
+  const closeKofiModal = () => { els.kofiModal.classList.add('hidden'); els.popupUpiQrBox.classList.add('hidden'); };
   els.kofiClose.addEventListener('click', closeKofiModal);
   els.kofiLater.addEventListener('click', closeKofiModal);
   els.kofiModal.addEventListener('click', (e) => { if (e.target === els.kofiModal) closeKofiModal(); });
+  els.popupGpayToggle.addEventListener('click', () => els.popupUpiQrBox.classList.toggle('hidden'));
+  els.footerGpayBtn.addEventListener('click', () => els.upiModal.classList.remove('hidden'));
+  els.upiClose.addEventListener('click', () => els.upiModal.classList.add('hidden'));
+  els.upiModal.addEventListener('click', (e) => { if (e.target === els.upiModal) els.upiModal.classList.add('hidden'); });
 
-  if (popupGpayToggle && popupUpiQrBox) {
-    popupGpayToggle.addEventListener('click', () => {
-      popupUpiQrBox.classList.toggle('hidden');
-    });
-  }
-  if (footerGpayBtn && upiModal) {
-    footerGpayBtn.addEventListener('click', () => upiModal.classList.remove('hidden'));
-  }
-  if (upiClose && upiModal) {
-    upiClose.addEventListener('click', () => upiModal.classList.add('hidden'));
-    upiModal.addEventListener('click', (e) => { if (e.target === upiModal) upiModal.classList.add('hidden'); });
-  }
   document.querySelectorAll('[data-copy-upi]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const val = btn.getAttribute('data-copy-upi') || 'sivasachin022@oksbi';
-      const done = () => {
-        const orig = btn.textContent;
-        btn.textContent = 'Copied!';
-        setTimeout(() => { btn.textContent = orig; }, 1600);
-      };
+      const done = () => { const orig = btn.textContent; btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = orig; }, 1600); };
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(val).then(done).catch(() => {
-          const ta = document.createElement('textarea');
-          ta.value = val; document.body.appendChild(ta); ta.select();
-          try { document.execCommand('copy'); } catch (_) {}
-          document.body.removeChild(ta); done();
+          const ta = document.createElement('textarea'); ta.value = val; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); } catch (_) {} document.body.removeChild(ta); done();
         });
       } else {
-        const ta = document.createElement('textarea');
-        ta.value = val; document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); } catch (_) {}
-        document.body.removeChild(ta); done();
+        const ta = document.createElement('textarea'); ta.value = val; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch (_) {} document.body.removeChild(ta); done();
       }
     });
   });
 
-  // Events
-  els.menuToggle.addEventListener('click', () => {
-    const open = els.sidebar.classList.toggle('open');
-    els.backdrop.classList.toggle('hidden', !open);
-  });
+  // UI Events
+  els.menuToggle.addEventListener('click', () => { const open = els.sidebar.classList.toggle('open'); els.backdrop.classList.toggle('hidden', !open); });
   els.backdrop.addEventListener('click', closeMobileSidebar);
-
-  els.searchInput.addEventListener('input', () => {
-    state.query = els.searchInput.value;
-    els.searchClear.classList.toggle('hidden', !state.query);
-    applyFilters();
-  });
-  els.searchClear.addEventListener('click', () => {
-    els.searchInput.value = ''; state.query = ''; els.searchClear.classList.add('hidden');
-    applyFilters(); els.searchInput.focus();
-  });
+  els.searchInput.addEventListener('input', () => { state.query = els.searchInput.value; els.searchClear.classList.toggle('hidden', !state.query); applyFilters(); });
+  els.searchClear.addEventListener('click', () => { els.searchInput.value = ''; state.query = ''; els.searchClear.classList.add('hidden'); applyFilters(); els.searchInput.focus(); });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && document.activeElement !== els.searchInput) { e.preventDefault(); els.searchInput.focus(); }
     else if (e.key === 'Escape') {
-      els.ptableModal.classList.add('hidden');
-      els.kofiModal.classList.add('hidden');
+      els.ptableModal.classList.add('hidden'); closeKofiModal(); els.upiModal.classList.add('hidden');
       if (document.activeElement === els.searchInput) els.searchInput.blur();
     }
   });
 
-  function setBranch(b) {
-    state.branch = b;
-    document.querySelectorAll('[data-branch]').forEach((el) => el.classList.toggle('active', el.dataset.branch === b));
-    populateChapters(); applyFilters();
-  }
-  document.querySelectorAll('[data-branch]').forEach((btn) => btn.addEventListener('click', () => setBranch(btn.dataset.branch)));
+  document.querySelectorAll('[data-branch]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.branch = btn.dataset.branch;
+      document.querySelectorAll('[data-branch]').forEach((el) => el.classList.toggle('active', el.dataset.branch === state.branch));
+      populateChapters(); applyFilters();
+    });
+  });
   document.querySelectorAll('[data-class]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.cls = btn.dataset.class;
@@ -523,15 +652,12 @@
       populateChapters(); applyFilters();
     });
   });
-
   els.typeFilter.addEventListener('change', () => { state.type = els.typeFilter.value; applyFilters(); });
   els.chapterFilter.addEventListener('change', () => { state.chapter = els.chapterFilter.value; applyFilters(); });
 
   els.resetFiltersBtn.addEventListener('click', () => {
-    state.cls = 'ALL'; state.branch = 'ALL'; state.type = 'ALL'; state.chapter = 'ALL';
-    state.query = ''; state.onlyBookmarks = false;
-    els.searchInput.value = ''; els.searchClear.classList.add('hidden');
-    els.typeFilter.value = 'ALL'; els.bookmarkFilterBtn.classList.remove('active');
+    state.cls = 'ALL'; state.branch = 'ALL'; state.type = 'ALL'; state.chapter = 'ALL'; state.query = ''; state.onlyBookmarks = false;
+    els.searchInput.value = ''; els.searchClear.classList.add('hidden'); els.typeFilter.value = 'ALL'; els.bookmarkFilterBtn.classList.remove('active');
     document.querySelectorAll('[data-class]').forEach((el) => el.classList.toggle('active', el.dataset.class === 'ALL'));
     document.querySelectorAll('[data-branch]').forEach((el) => el.classList.toggle('active', el.dataset.branch === 'ALL'));
     populateChapters(); applyFilters();
@@ -539,32 +665,19 @@
 
   els.btnBookmark.addEventListener('click', () => {
     if (!state.activeId) return;
-    if (state.bookmarks.has(state.activeId)) state.bookmarks.delete(state.activeId);
-    else state.bookmarks.add(state.activeId);
+    if (state.bookmarks.has(state.activeId)) state.bookmarks.delete(state.activeId); else state.bookmarks.add(state.activeId);
     els.btnBookmark.classList.toggle('active', state.bookmarks.has(state.activeId));
-    saveBookmarks();
-    if (state.onlyBookmarks) applyFilters();
+    saveBookmarks(); if (state.onlyBookmarks) applyFilters();
   });
-  els.bookmarkFilterBtn.addEventListener('click', () => {
-    state.onlyBookmarks = !state.onlyBookmarks;
-    els.bookmarkFilterBtn.classList.toggle('active', state.onlyBookmarks);
-    applyFilters();
-  });
+  els.bookmarkFilterBtn.addEventListener('click', () => { state.onlyBookmarks = !state.onlyBookmarks; els.bookmarkFilterBtn.classList.toggle('active', state.onlyBookmarks); applyFilters(); });
 
   els.themeToggle.addEventListener('click', () => {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    if (isDark) {
-      document.documentElement.removeAttribute('data-theme');
-      try { localStorage.setItem('chem3d_theme', 'light'); } catch (_) {}
-      engine.setTheme(false);
-    } else {
-      document.documentElement.setAttribute('data-theme', 'dark');
-      try { localStorage.setItem('chem3d_theme', 'dark'); } catch (_) {}
-      engine.setTheme(true);
-    }
+    if (isDark) { document.documentElement.removeAttribute('data-theme'); try { localStorage.setItem('chem3d_theme', 'light'); } catch (_) {} }
+    else { document.documentElement.setAttribute('data-theme', 'dark'); try { localStorage.setItem('chem3d_theme', 'dark'); } catch (_) {} }
   });
 
-  // HUD Controls
+  // Stage Dock Controls
   els.btnCloud.addEventListener('click', () => {
     engine.cloudMode = !engine.cloudMode;
     els.btnCloud.classList.toggle('active', engine.cloudMode);
@@ -573,20 +686,13 @@
       engine.loadConcept(engine.currentSpec, true);
     }
   });
-  els.btnAutorotate.addEventListener('click', () => {
-    engine.autoRotate = !engine.autoRotate;
-    els.btnAutorotate.classList.toggle('active', engine.autoRotate);
-  });
-  els.btnLabels.addEventListener('click', () => {
-    engine.showLabels = !engine.showLabels;
-    els.btnLabels.classList.toggle('active', engine.showLabels);
-  });
+  els.btnAutorotate.addEventListener('click', () => { engine.autoRotate = !engine.autoRotate; els.btnAutorotate.classList.toggle('active', engine.autoRotate); });
+  els.btnLabels.addEventListener('click', () => { engine.showLabels = !engine.showLabels; els.btnLabels.classList.toggle('active', engine.showLabels); });
   const styles = ['ball-stick', 'spacefill', 'wireframe'];
   const styleLabels = { 'ball-stick': 'Ball-Stick', spacefill: 'Spacefill', wireframe: 'Wireframe' };
   els.btnStyle.addEventListener('click', () => {
     const next = styles[(styles.indexOf(engine.styleMode) + 1) % styles.length];
-    engine.styleMode = next;
-    els.btnStyle.textContent = styleLabels[next];
+    engine.styleMode = next; els.btnStyle.textContent = styleLabels[next];
     if (engine.currentSpec) engine.loadConcept(engine.currentSpec, true);
   });
   els.btnExtra.addEventListener('click', () => {
@@ -597,68 +703,23 @@
   });
   els.btnResetCam.addEventListener('click', () => engine.resetCamera());
 
-  // Interactive Sim Sliders
-  els.simTemp.addEventListener('input', () => {
-    const v = parseInt(els.simTemp.value, 10);
-    els.simTempVal.textContent = `${v} K`;
-    engine.setSimParams({ temp: v });
-    if (engine.currentSpec) updateSimReadout((engine.currentSpec.scene || {}).simType);
-  });
-  els.simCat.addEventListener('input', () => {
-    const v = parseInt(els.simCat.value, 10);
-    els.simCatVal.textContent = `${v}%`;
-    engine.setSimParams({ catalyst: v });
-    if (engine.currentSpec) updateSimReadout((engine.currentSpec.scene || {}).simType);
-  });
+
 
   // Mechanism controls
-  els.mechPlay.addEventListener('click', () => {
-    engine.mechState.playing = !engine.mechState.playing;
-    els.mechPlay.textContent = engine.mechState.playing ? 'Pause' : 'Play';
-  });
-  els.mechPrev.addEventListener('click', () => {
-    engine.mechState.playing = false;
-    const prev = Math.max(0, Math.round(engine.mechState.progress) - 1);
-    engine.setMechanismProgress(prev); updateMechUI(prev);
-  });
-  els.mechNext.addEventListener('click', () => {
-    engine.mechState.playing = false;
-    const max = (engine.mechState.stages ? engine.mechState.stages.length - 1 : 0);
-    const next = Math.min(max, Math.round(engine.mechState.progress) + 1);
-    engine.setMechanismProgress(next); updateMechUI(next);
-  });
+  els.mechPlay.addEventListener('click', () => { engine.mechState.playing = !engine.mechState.playing; els.mechPlay.textContent = engine.mechState.playing ? 'Pause' : 'Play'; });
+  els.mechPrev.addEventListener('click', () => { engine.mechState.playing = false; const p = Math.max(0, Math.round(engine.mechState.progress) - 1); engine.setMechanismProgress(p); updateMechUI(p); });
+  els.mechNext.addEventListener('click', () => { engine.mechState.playing = false; const m = engine.mechState.stages ? engine.mechState.stages.length - 1 : 0; const n = Math.min(m, Math.round(engine.mechState.progress) + 1); engine.setMechanismProgress(n); updateMechUI(n); });
   const speeds = [0.5, 1.0, 2.0];
-  els.mechSpeed.addEventListener('click', () => {
-    const next = speeds[(speeds.indexOf(engine.simParams.speed) + 1) % speeds.length];
-    engine.simParams.speed = next;
-    els.mechSpeed.textContent = `${next}×`;
-  });
-  els.mechScrubber.addEventListener('input', () => {
-    engine.mechState.playing = false;
-    const val = parseFloat(els.mechScrubber.value);
-    engine.setMechanismProgress(val); updateMechUI(val);
-  });
+  els.mechSpeed.addEventListener('click', () => { const next = speeds[(speeds.indexOf(engine.simParams.speed) + 1) % speeds.length]; engine.simParams.speed = next; els.mechSpeed.textContent = `${next}×`; });
+  els.mechScrubber.addEventListener('input', () => { engine.mechState.playing = false; const val = parseFloat(els.mechScrubber.value); engine.setMechanismProgress(val); updateMechUI(val); });
 
-  els.prevBtn.addEventListener('click', () => {
-    const idx = state.filtered.findIndex((x) => x.id === state.activeId);
-    if (idx > 0) selectConcept(state.filtered[idx - 1].id, true, true);
-  });
-  els.nextBtn.addEventListener('click', () => {
-    const idx = state.filtered.findIndex((x) => x.id === state.activeId);
-    if (idx >= 0 && idx < state.filtered.length - 1) selectConcept(state.filtered[idx + 1].id, true, true);
-  });
+  els.prevBtn.addEventListener('click', () => { const idx = state.filtered.findIndex((x) => x.id === state.activeId); if (idx > 0) selectConcept(state.filtered[idx - 1].id, true, true); });
+  els.nextBtn.addEventListener('click', () => { const idx = state.filtered.findIndex((x) => x.id === state.activeId); if (idx >= 0 && idx < state.filtered.length - 1) selectConcept(state.filtered[idx + 1].id, true, true); });
 
-  // Init
   saveBookmarks();
   populateChapters();
   applyFilters();
   const initialHash = (window.location.hash || '').replace(/^#/, '');
   const startItem = DATA.find((x) => x.id === initialHash) || DATA.find((x) => x.id === 'sn2-mechanism') || DATA[0];
   if (startItem) selectConcept(startItem.id, false, false);
-
-  // Re-run KaTeX once defer script loads
-  window.addEventListener('load', () => {
-    renderLatex(els.conceptFormula);
-    renderLatex(els.inspector);
-  });
 })();

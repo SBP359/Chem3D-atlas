@@ -486,7 +486,7 @@
       Object.assign(this.simParams, partial);
       if (this.currentSpec && this.currentSpec.type === 'pc_model') {
         const k = (this.currentSpec.scene || {}).simType;
-        if (['pes_catalyst', 'maxwell_boltzmann', 'arrhenius_3d', 'vdw_surface', 'raoult_surface', 'first_order_3d'].includes(k)) {
+        if (['pes_catalyst', 'maxwell_boltzmann', 'arrhenius_3d', 'vdw_surface', 'raoult_surface', 'first_order_3d', 'daniell_cell', 'electrolytic_cell', 'she_cell', 'fuel_cell', 'lead_battery'].includes(k)) {
           this.loadConcept(this.currentSpec, true);
         }
       }
@@ -1241,16 +1241,18 @@
         const beakerMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.25, roughness: 0.2 });
         const b1 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.0, 1.8), beakerMat); b1.position.set(-1.55, -0.3, 0);
         const b2 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.0, 1.8), beakerMat); b2.position.set(1.55, -0.3, 0);
-        const anode = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.7), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.3 })); anode.position.set(-1.95, 0.05, 0);
-        const cathode = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.7), new THREE.MeshStandardMaterial({ color: 0xc88033, metalness: 0.6, roughness: 0.3 })); cathode.position.set(1.95, 0.05, 0);
+        const anCol = this.simParams.anCol || 0x94a3b8;
+        const catCol = this.simParams.catCol || 0xc88033;
+        const anode = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.7), new THREE.MeshStandardMaterial({ color: anCol, metalness: 0.62, roughness: 0.28 })); anode.position.set(-1.95, 0.05, 0);
+        const cathode = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.7), new THREE.MeshStandardMaterial({ color: catCol, metalness: 0.62, roughness: 0.28 })); cathode.position.set(1.95, 0.05, 0);
         const bridge = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.15, 12, 24, Math.PI), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.72 })); bridge.position.set(0, 0.55, 0);
         this.rootGroup.add(b1, b2, anode, cathode, bridge);
         const wirePts = [new THREE.Vector3(-1.95, 1.15, 0), new THREE.Vector3(-1.95, 2.05, 0), new THREE.Vector3(1.95, 2.05, 0), new THREE.Vector3(1.95, 1.15, 0)];
         this.rootGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(wirePts), new THREE.LineBasicMaterial({ color: 0xf59e0b })));
         const eDots = [0, 0.33, 0.66].map(() => { const d = this._makeSphere('e', 0, 2.05, 0, 0.6, 0xfacc15); this.rootGroup.add(d); return d; });
         this.animFn = (t) => { eDots.forEach((d, i) => { d.position.set(-1.95 + ((t * 0.45 + i * 0.33) % 1) * 3.9, 2.05, 0); }); };
-        this._addLabel(s.anodeLabel || 'Anode (−)', -1.95, -1.6, 0);
-        this._addLabel(s.cathodeLabel || 'Cathode (+)', 1.95, -1.6, 0);
+        this._addLabel(this.simParams.anLabel || s.anodeLabel || 'Anode (−)', -1.95, -1.6, 0);
+        this._addLabel(this.simParams.catLabel || s.cathodeLabel || 'Cathode (+)', 1.95, -1.6, 0);
         this._addLabel('e⁻ flow →', 0, 2.38, 0);
       } else if (k === 'micelle' || k === 'double_layer') {
         this.rootGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.65, 20, 16), new THREE.MeshStandardMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.65 })));
