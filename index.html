@@ -136,15 +136,16 @@
           <div class="viewport-hint">Drag to rotate &middot; Scroll to zoom</div>
         </div>
 
-        <!-- Right Docked Studio Lab Panel -->
+        <!-- Right Docked Studio Lab Panel (Interactive Controls FIRST so 3D stage & tweaks stay side-by-side without scrolling) -->
         <aside class="lab-panel">
-          <!-- Key Snapshot Cards -->
-          <div class="lab-section">
+          <!-- Dynamic Interactive Chemistry Lab Controls -->
+          <div id="sim-bar" class="lab-section hidden">
             <div class="lab-section-head">
-              <span class="lab-kicker">Key Properties</span>
-              <span class="live-dot-wrap"><span class="live-dot"></span>3D WebGL</span>
+              <span id="sim-bar-title" class="lab-kicker">Interactive Lab Controls</span>
+              <span class="live-dot-wrap"><span class="live-dot"></span>LIVE 3D</span>
             </div>
-            <div id="stats-strip" class="telemetry-grid"></div>
+            <div id="dynamic-controls" class="sliders-stack"></div>
+            <div id="sim-readout" class="live-calc-box"></div>
           </div>
 
           <!-- Mechanism Animation Player (shown for 38 mechanisms) -->
@@ -163,13 +164,13 @@
             <div id="mech-caption" class="mech-caption"></div>
           </div>
 
-          <!-- Dynamic Interactive Chemistry Lab Controls (Electrochem Materials, Colligative Solutes, Gas/Kinetics, Lattice Density) -->
-          <div id="sim-bar" class="lab-section hidden">
+          <!-- Key Snapshot Cards -->
+          <div class="lab-section">
             <div class="lab-section-head">
-              <span id="sim-bar-title" class="lab-kicker">Interactive Lab Controls</span>
+              <span class="lab-kicker">Key Properties</span>
+              <span class="live-dot-wrap"><span class="live-dot"></span>3D WebGL</span>
             </div>
-            <div id="dynamic-controls" class="sliders-stack"></div>
-            <div id="sim-readout" class="live-calc-box"></div>
+            <div id="stats-strip" class="telemetry-grid"></div>
           </div>
 
           <!-- Reaction / Equation Callout -->

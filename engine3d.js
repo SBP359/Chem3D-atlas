@@ -484,11 +484,13 @@
 
     setSimParams(partial) {
       Object.assign(this.simParams, partial);
-      if (this.currentSpec && this.currentSpec.type === 'pc_model') {
-        const k = (this.currentSpec.scene || {}).simType;
-        if (['pes_catalyst', 'maxwell_boltzmann', 'arrhenius_3d', 'vdw_surface', 'raoult_surface', 'first_order_3d', 'daniell_cell', 'electrolytic_cell', 'she_cell', 'fuel_cell', 'lead_battery'].includes(k)) {
-          this.loadConcept(this.currentSpec, true);
-        }
+      if (this._liveUpdateFn) {
+        this._liveUpdateFn(this.simParams);
+        return;
+      }
+      if (this.currentSpec && this.currentSpec.type === 'lattice' && partial.latticeA) {
+        const sc = Math.max(0.65, Math.min(1.55, partial.latticeA / 400));
+        this.rootGroup.scale.setScalar(sc);
       }
     }
 
@@ -506,9 +508,11 @@
           });
         }
       }
+      this.rootGroup.scale.set(1, 1, 1);
       this.labelsEl.innerHTML = '';
       this.labelAnchors = [];
       this.animFn = null;
+      this._liveUpdateFn = null;
       this.mechState = { playing: false, progress: 0, stages: null, meshes: [], bondGroup: null };
     }
 
@@ -1171,89 +1175,533 @@
 
     _renderPCModel(s) {
       const k = s.simType || 'gas_box';
-      const Tscale = Math.sqrt(Math.max(100, this.simParams.temp) / 300);
-      const catFrac = (this.simParams.catalyst || 0) / 100;
 
+      // Helper to add a label and return its DOM element so live animations can update its text!
+      const addDynLabel = (text, x, y, z) => {
+        this._addLabel(text, x, y, z);
+        return this.labelAnchors[this.labelAnchors.length - 1];
+      };
+
+      // 1. Dynamic Particle Chambers (Gas Laws, Equilibrium, Kinetics, Diffusion, Molarity)
       if (['gas_box','equilibrium_box','le_chatelier','buffer_box','molarity_box','entropy_diffusion','collision_theory'].includes(k)) {
         const boxSize = 3.2;
-        this.rootGroup.add(new THREE.LineSegments(
-          new THREE.EdgesGeometry(new THREE.BoxGeometry(boxSize, boxSize, boxSize)),
-          new THREE.LineBasicMaterial({ color: this.darkMode ? 0x64748b : 0x334155, transparent: true, opacity: 0.55 })
-        ));
+        const boxMat = new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.65 });
+        this.rootGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(boxSize, boxSize, boxSize)), boxMat));
         const particles = [];
-        for (let i = 0; i < 32; i++) {
-          const isB = i >= 16;
+        const baseGeo = new THREE.SphereGeometry(0.18, 14, 12);
+        for (let i = 0; i < 36; i++) {
+          const isB = i >= 18;
           const col = k === 'gas_box' ? 0x3b82f6 : (isB ? 0xef4444 : 0x10b981);
-          const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), new THREE.MeshStandardMaterial({ color: col, roughness: 0.3 }));
+          const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.28, metalness: 0.15 });
+          const m = new THREE.Mesh(baseGeo, mat);
           const x = k === 'entropy_diffusion' ? (isB ? 0.8 : -0.8) + (Math.random() - 0.5) * 0.8 : (Math.random() - 0.5) * (boxSize - 0.5);
           m.position.set(x, (Math.random() - 0.5) * (boxSize - 0.5), (Math.random() - 0.5) * (boxSize - 0.5));
           this.rootGroup.add(m);
-          particles.push({ m, vx: (Math.random()-0.5)*2.4, vy: (Math.random()-0.5)*2.4, vz: (Math.random()-0.5)*2.4 });
+          particles.push({ m, isB, vx: (Math.random()-0.5)*2.6, vy: (Math.random()-0.5)*2.6, vz: (Math.random()-0.5)*2.6 });
         }
+        const lblAnchor = addDynLabel(s.boxLabel || 'Dynamic 3D Molecular System', 0, boxSize / 2 + 0.38, 0);
+        const updateChamberStyle = (p) => {
+          const T = Math.max(120, p.temp || 300);
+          const hotFrac = Math.max(0, Math.min(1, (T - 150) / 750));
+          boxMat.color.setHSL(0.58 - hotFrac * 0.56, 0.72, 0.55);
+          const gCol = p.gasCol;
+          const gSize = p.gasSize || 1.0;
+          const activeCount = k === 'molarity_box' ? Math.max(6, Math.min(36, Math.round((p.solI || 1) * (p.solM || 0.5) * 14))) : 36;
+          particles.forEach((pt, idx) => {
+            pt.m.visible = idx < activeCount;
+            pt.m.scale.setScalar(gSize);
+            if (k === 'gas_box' && gCol) pt.m.material.color.setHex(gCol);
+          });
+          if (k === 'gas_box' && p.gasName) lblAnchor.el.textContent = `${p.gasName} Gas · T = ${T} K`;
+          else if (k === 'molarity_box') lblAnchor.el.textContent = `Solute Particles · i·m = ${((p.solI||1)*(p.solM||0.5)).toFixed(2)}`;
+        };
+        this._liveUpdateFn = updateChamberStyle;
+        updateChamberStyle(this.simParams);
         const lim = boxSize / 2 - 0.22;
         this.animFn = (_t, dt) => {
-          const spd = Math.sqrt(Math.max(100, this.simParams.temp) / 300);
+          const T = Math.max(120, this.simParams.temp || 300);
+          const M = Math.max(2, this.simParams.gasM || 28);
+          const spd = Math.sqrt((T / 300) * (28 / M));
           particles.forEach((p) => {
+            if (!p.m.visible) return;
             p.m.position.x += p.vx * dt * spd; p.m.position.y += p.vy * dt * spd; p.m.position.z += p.vz * dt * spd;
-            if (Math.abs(p.m.position.x) > lim) p.vx *= -1;
-            if (Math.abs(p.m.position.y) > lim) p.vy *= -1;
-            if (Math.abs(p.m.position.z) > lim) p.vz *= -1;
+            if (Math.abs(p.m.position.x) > lim) { p.m.position.x = Math.sign(p.m.position.x) * lim; p.vx *= -1; }
+            if (Math.abs(p.m.position.y) > lim) { p.m.position.y = Math.sign(p.m.position.y) * lim; p.vy *= -1; }
+            if (Math.abs(p.m.position.z) > lim) { p.m.position.z = Math.sign(p.m.position.z) * lim; p.vz *= -1; }
           });
         };
-        this._addLabel(s.boxLabel || 'Dynamic 3D Molecular System', 0, boxSize / 2 + 0.35, 0);
+
+      // 2. Live-Morphing 3D Energy / Thermodynamics / Raoult / Kinetics Surfaces
       } else if (['pes_catalyst','maxwell_boltzmann','vdw_surface','raoult_surface','arrhenius_3d','first_order_3d','carnot_pv','hess_cycle'].includes(k)) {
         const geo = new THREE.PlaneGeometry(5.2, 3.6, 36, 24);
         geo.rotateX(-Math.PI / 2);
-        const pos = geo.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          const x = pos.getX(i), z = pos.getZ(i);
-          let y = 0;
+        const surfMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.32, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+        this.rootGroup.add(new THREE.Mesh(geo, surfMat));
+        this.rootGroup.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x93c5fd, wireframe: true, transparent: true, opacity: 0.26 })));
+
+        // Animated tracer sphere riding along the 3D surface!
+        const tracer = new THREE.Mesh(new THREE.SphereGeometry(0.19, 18, 16), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.45, roughness: 0.2 }));
+        this.rootGroup.add(tracer);
+
+        const evalY = (x, z, p) => {
+          const Tscale = Math.sqrt(Math.max(100, p.temp || 300) / 300);
+          const catFrac = (p.catalyst != null ? p.catalyst : 35) / 100;
+          const gasScale = Math.sqrt(28 / Math.max(2, p.gasM || 28));
           if (k === 'pes_catalyst') {
             const cat = (z + 1.8) / 3.6;
-            const barrier = 2.2 - (0.6 + 1.0 * catFrac) * cat;
-            y = barrier * Math.exp(-x * x * 0.65) - 0.28 * x;
+            const barrier = 2.35 - (0.35 + 1.45 * catFrac) * cat;
+            return barrier * Math.exp(-x * x * 0.65) - 0.28 * x;
           } else if (k === 'maxwell_boltzmann' || k === 'arrhenius_3d') {
-            const v = Math.max(0.05, (x + 2.6) * 0.75);
+            const v = Math.max(0.05, (x + 2.6) * 0.72 / Math.max(0.55, Math.min(2.2, gasScale)));
             const T = (0.55 + (z + 1.8) * 0.42) * Tscale;
-            y = 2.5 * (v * v / Math.pow(T, 1.5)) * Math.exp(-(v * v) / (2 * T));
+            return Math.min(2.7, 2.5 * (v * v / Math.pow(T, 1.5)) * Math.exp(-(v * v) / (2 * T)));
           } else if (k === 'vdw_surface' || k === 'carnot_pv') {
             const V = Math.max(0.65, (x + 3.2) * 0.65);
             const T = (0.7 + (z + 1.8) * 0.4) * Tscale;
-            y = Math.min(2.5, (1.4 * T) / V - 0.55 / (V * V));
+            return Math.min(2.5, (1.4 * T) / V - 0.55 / (V * V));
           } else if (k === 'raoult_surface') {
             const xA = (x + 2.6) / 5.2;
-            y = 0.6 + 1.3 * xA + (z / 1.8) * 0.9 * xA * (1 - xA);
+            const tBoost = 0.75 + ((p.temp || 298) - 273) / 100 * 0.65;
+            const devMode = p.raoultDev || 'both';
+            const devAmp = devMode === 'pos' ? 1.15 : (devMode === 'neg' ? -1.15 : (devMode === 'ideal' ? 0 : (z / 1.8) * 1.1));
+            return (0.55 + 1.25 * xA + devAmp * xA * (1 - xA)) * tBoost;
           } else if (k === 'first_order_3d') {
             const t = (x + 2.6) * 0.7;
             const rateK = (0.35 + (z + 1.8) * 0.28) * Tscale;
-            y = 2.2 * Math.exp(-rateK * t);
-          } else {
-            y = 1.4 * Math.sin(x * 0.9) * Math.cos(z * 0.7) + 0.5;
+            return 2.2 * Math.exp(-rateK * t);
           }
-          pos.setY(i, y - 0.8);
-        }
-        geo.computeVertexNormals();
-        this.rootGroup.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.35, side: THREE.DoubleSide, transparent: true, opacity: 0.84 })));
-        this.rootGroup.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: this.darkMode ? 0x93c5fd : 0x1e3a8a, wireframe: true, transparent: true, opacity: 0.24 })));
-        this._addLabel(s.axisX || 'Variable →', 0, -1.25, 2.1);
+          return 1.4 * Math.sin(x * 0.9) * Math.cos(z * 0.7) + 0.5;
+        };
+
+        const updateSurface = (p) => {
+          const pos = geo.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i), z = pos.getZ(i);
+            pos.setY(i, evalY(x, z, p) - 0.8);
+          }
+          pos.needsUpdate = true;
+          geo.computeVertexNormals();
+          if (k === 'raoult_surface') {
+            const dm = p.raoultDev || 'both';
+            surfMat.color.setHex(dm === 'pos' ? 0xef4444 : (dm === 'neg' ? 0x10b981 : 0x2563eb));
+          } else if (k === 'pes_catalyst') {
+            const cf = (p.catalyst != null ? p.catalyst : 35) / 100;
+            surfMat.color.setHSL(0.60 - cf * 0.25, 0.75, 0.50);
+          }
+        };
+        this._liveUpdateFn = updateSurface;
+        updateSurface(this.simParams);
+
+        this.animFn = (t) => {
+          const T = Math.max(150, this.simParams.temp || 300);
+          const cf = (this.simParams.catalyst != null ? this.simParams.catalyst : 35) / 100;
+          const speed = k === 'pes_catalyst' ? (0.28 + cf * 0.55) * Math.sqrt(T / 300) : 0.35 * Math.sqrt(T / 300);
+          const u = (t * speed) % 1;
+          const tx = -2.3 + u * 4.6;
+          const tz = k === 'pes_catalyst' ? 1.15 : 0;
+          tracer.position.set(tx, evalY(tx, tz, this.simParams) - 0.62, tz);
+        };
+        this._addLabel(s.axisX || 'Reaction / Variable →', 0, -1.25, 2.1);
         this._addLabel(s.axisY || 'Energy / Value', -2.7, 1.2, 0);
+
+      // 3. Electrochemistry Cell (Live Electrode Colors, Flow Speed/Direction, Solution Ion Density)
       } else if (['daniell_cell','electrolytic_cell','she_cell','fuel_cell','lead_battery'].includes(k)) {
-        const beakerMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.25, roughness: 0.2 });
-        const b1 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.0, 1.8), beakerMat); b1.position.set(-1.55, -0.3, 0);
-        const b2 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.0, 1.8), beakerMat); b2.position.set(1.55, -0.3, 0);
-        const anCol = this.simParams.anCol || 0x94a3b8;
-        const catCol = this.simParams.catCol || 0xc88033;
-        const anode = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.7), new THREE.MeshStandardMaterial({ color: anCol, metalness: 0.62, roughness: 0.28 })); anode.position.set(-1.95, 0.05, 0);
-        const cathode = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.7), new THREE.MeshStandardMaterial({ color: catCol, metalness: 0.62, roughness: 0.28 })); cathode.position.set(1.95, 0.05, 0);
-        const bridge = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.15, 12, 24, Math.PI), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.72 })); bridge.position.set(0, 0.55, 0);
+        const b1Mat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, roughness: 0.2 });
+        const b2Mat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.28, roughness: 0.2 });
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.0, 1.85), b1Mat); b1.position.set(-1.55, -0.3, 0);
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.0, 1.85), b2Mat); b2.position.set(1.55, -0.3, 0);
+        const anMat = new THREE.MeshStandardMaterial({ color: this.simParams.anCol || 0x94a3b8, metalness: 0.65, roughness: 0.26 });
+        const catMat = new THREE.MeshStandardMaterial({ color: this.simParams.catCol || 0xc88033, metalness: 0.65, roughness: 0.26 });
+        const anode = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.7), anMat); anode.position.set(-1.95, 0.05, 0);
+        const cathode = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.7), catMat); cathode.position.set(1.95, 0.05, 0);
+        const bridge = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.15, 12, 24, Math.PI), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.72 }));
+        bridge.position.set(0, 0.55, 0);
         this.rootGroup.add(b1, b2, anode, cathode, bridge);
+
+        // Pre-allocated ion pools inside left & right beakers (visible count scales with [Anode Ion] & [Cathode Ion])
+        const anIons = [], catIons = [];
+        const ionGeo = new THREE.SphereGeometry(0.085, 10, 10);
+        const anIonMat = new THREE.MeshStandardMaterial({ color: 0x93c5fd, emissive: 0x1d4ed8, emissiveIntensity: 0.25 });
+        const catIonMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, emissive: 0xc2410c, emissiveIntensity: 0.25 });
+        for (let i = 0; i < 24; i++) {
+          const m1 = new THREE.Mesh(ionGeo, anIonMat);
+          m1.position.set(-1.55 + (Math.random()-0.5)*1.4, -0.35 + (Math.random()-0.5)*1.5, (Math.random()-0.5)*1.4);
+          this.rootGroup.add(m1); anIons.push({ m: m1, phase: Math.random()*6.28 });
+          const m2 = new THREE.Mesh(ionGeo, catIonMat);
+          m2.position.set(1.55 + (Math.random()-0.5)*1.4, -0.35 + (Math.random()-0.5)*1.5, (Math.random()-0.5)*1.4);
+          this.rootGroup.add(m2); catIons.push({ m: m2, phase: Math.random()*6.28 });
+        }
+
         const wirePts = [new THREE.Vector3(-1.95, 1.15, 0), new THREE.Vector3(-1.95, 2.05, 0), new THREE.Vector3(1.95, 2.05, 0), new THREE.Vector3(1.95, 1.15, 0)];
         this.rootGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(wirePts), new THREE.LineBasicMaterial({ color: 0xf59e0b })));
-        const eDots = [0, 0.33, 0.66].map(() => { const d = this._makeSphere('e', 0, 2.05, 0, 0.6, 0xfacc15); this.rootGroup.add(d); return d; });
-        this.animFn = (t) => { eDots.forEach((d, i) => { d.position.set(-1.95 + ((t * 0.45 + i * 0.33) % 1) * 3.9, 2.05, 0); }); };
-        this._addLabel(this.simParams.anLabel || s.anodeLabel || 'Anode (−)', -1.95, -1.6, 0);
-        this._addLabel(this.simParams.catLabel || s.cathodeLabel || 'Cathode (+)', 1.95, -1.6, 0);
-        this._addLabel('e⁻ flow →', 0, 2.38, 0);
+        const eDots = [0, 0.25, 0.5, 0.75].map(() => { const d = this._makeSphere('e', 0, 2.05, 0, 0.56, 0xfacc15); this.rootGroup.add(d); return d; });
+
+        const anLbl = addDynLabel(this.simParams.anLabel || s.anodeLabel || 'Anode (−)', -1.95, -1.55, 0);
+        const catLbl = addDynLabel(this.simParams.catLabel || s.cathodeLabel || 'Cathode (+)', 1.95, -1.55, 0);
+        const flowLbl = addDynLabel('e⁻ flow →', 0, 2.4, 0);
+
+        const updateElectro = (p) => {
+          if (p.anCol) anMat.color.setHex(p.anCol);
+          if (p.catCol) catMat.color.setHex(p.catCol);
+          if (p.anLabel) anLbl.el.textContent = p.anLabel;
+          if (p.catLabel) catLbl.el.textContent = p.catLabel;
+          const cAn = p.cAn != null ? p.cAn : 1.0;
+          const cCat = p.cCat != null ? p.cCat : 1.0;
+          b1Mat.opacity = 0.14 + Math.min(0.32, cAn * 0.14);
+          b2Mat.opacity = 0.14 + Math.min(0.35, cCat * 0.16);
+          const nAn = Math.max(2, Math.min(24, Math.round(cAn * 12)));
+          const nCat = Math.max(2, Math.min(24, Math.round(cCat * 12)));
+          anIons.forEach((io, idx) => { io.m.visible = idx < nAn; });
+          catIons.forEach((io, idx) => { io.m.visible = idx < nCat; });
+          const E = p.Ecell != null ? p.Ecell : 1.1;
+          if (Math.abs(E) < 0.02) flowLbl.el.textContent = `Equilibrium (E = 0.00 V)`;
+          else if (E > 0) flowLbl.el.textContent = `e⁻ flow → (${E.toFixed(2)} V)`;
+          else flowLbl.el.textContent = `← Reverse e⁻ (${E.toFixed(2)} V)`;
+        };
+        this._liveUpdateFn = updateElectro;
+        updateElectro(this.simParams);
+
+        let ePhase = 0;
+        this.animFn = (t, dt) => {
+          const E = this.simParams.Ecell != null ? this.simParams.Ecell : 1.1;
+          const dir = E >= 0 ? 1 : -1;
+          const rate = Math.abs(E) < 0.02 ? 0 : Math.min(1.8, 0.18 + Math.abs(E) * 0.42);
+          ePhase = (ePhase + dt * rate * dir + 10) % 1;
+          eDots.forEach((d, i) => {
+            const u = (ePhase + i * 0.25) % 1;
+            d.position.set(-1.95 + u * 3.9, 2.05, 0);
+          });
+          anIons.forEach((io) => { if (io.m.visible) io.m.position.y += Math.sin(t * 2.4 + io.phase) * 0.003; });
+          catIons.forEach((io) => { if (io.m.visible) io.m.position.y += Math.cos(t * 2.4 + io.phase) * 0.003; });
+        };
+
+      // 4. COLLIGATIVE #1: BOILING POINT ELEVATION (Heated Beaker + Solute Surface Blocking + Thermometer + Boiling Bubbles)
+      } else if (k === 'bp_elevation') {
+        // Hotplate base
+        const hotplateMat = new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0xdc2626, emissiveIntensity: 0.35, roughness: 0.4 });
+        const hotplate = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.85, 0.28, 32), hotplateMat);
+        hotplate.position.set(0, -1.65, 0);
+        this.rootGroup.add(hotplate);
+
+        // Glass beaker shell
+        const beaker = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.42, 1.42, 2.6, 32, 1, true),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.16, roughness: 0.1, side: THREE.DoubleSide })
+        );
+        beaker.position.set(0, -0.2, 0);
+        this.rootGroup.add(beaker);
+
+        // Liquid column inside beaker (surface at y = 0.25)
+        const liq = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.36, 1.36, 1.72, 32),
+          new THREE.MeshStandardMaterial({ color: 0x0284c7, transparent: true, opacity: 0.30, roughness: 0.2 })
+        );
+        liq.position.set(0, -0.62, 0);
+        this.rootGroup.add(liq);
+
+        // Side 3D Thermometer + rising mercury column + Gold Tb marker ring
+        const thermTube = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.8, 16), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.35 }));
+        thermTube.position.set(2.05, 0.0, 0);
+        const thermBulb = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 14), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.4 }));
+        thermBulb.position.set(2.05, -1.45, 0);
+        const mercCol = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.0, 12), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.5 }));
+        mercCol.position.set(2.05, -0.7, 0);
+        const tbRing = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 10, 20), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.6 }));
+        tbRing.rotation.x = Math.PI / 2;
+        tbRing.position.set(2.05, 0.35, 0);
+        this.rootGroup.add(thermTube, thermBulb, mercCol, tbRing);
+
+        // Pool of 40 amber non-volatile solute spheres (half crowd the surface to visually block evaporation!)
+        const solutes = [];
+        const solGeo = new THREE.SphereGeometry(0.13, 14, 12);
+        const solMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.1 });
+        for (let i = 0; i < 40; i++) {
+          const m = new THREE.Mesh(solGeo, solMat);
+          const ang = i * 2.39996;
+          const rad = 0.22 + 1.02 * Math.sqrt(((i % 20) + 0.5) / 20);
+          const onSurface = i % 2 === 0;
+          const y0 = onSurface ? 0.22 : (-1.25 + Math.random() * 1.3);
+          m.position.set(rad * Math.cos(ang), y0, rad * Math.sin(ang));
+          this.rootGroup.add(m);
+          solutes.push({ m, y0, phase: Math.random() * 6.28 });
+        }
+
+        // Pool of 26 escaping blue vapor molecules + boiling bubbles
+        const vapors = [];
+        const vapGeo = new THREE.SphereGeometry(0.085, 12, 10);
+        const vapMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, transparent: true, opacity: 0.85 });
+        for (let i = 0; i < 26; i++) {
+          const m = new THREE.Mesh(vapGeo, vapMat);
+          const ang = Math.random() * 6.28, rad = Math.random() * 1.1;
+          m.position.set(rad * Math.cos(ang), 0.25 + Math.random() * 1.9, rad * Math.sin(ang));
+          this.rootGroup.add(m);
+          vapors.push({ m, rx: rad * Math.cos(ang), rz: rad * Math.sin(ang), spd: 0.65 + Math.random() * 0.7, phase: Math.random() * 6.28 });
+        }
+
+        const topLbl = addDynLabel('Vapour Escape', 0, 2.25, 0);
+        const surfLbl = addDynLabel('Solute Blocking Surface', -1.85, 0.28, 0);
+        const thermLbl = addDynLabel('T vs Tb', 2.05, 1.68, 0);
+
+        const updateBP = (p) => {
+          const iVal = p.solI != null ? p.solI : 2.0;
+          const mVal = p.solM != null ? p.solM : 0.5;
+          const T = p.temp != null ? p.temp : 374;
+          const dTb = iVal * 0.52 * mVal;
+          const Tb = 373.15 + dTb;
+          const isBoiling = T >= Tb;
+          const activeSol = Math.min(40, Math.round(iVal * mVal * 6.5));
+          solutes.forEach((sObj, idx) => { sObj.m.visible = idx < activeSol; });
+          const hotFrac = Math.max(0, Math.min(1, (T - 340) / 55));
+          hotplateMat.emissiveIntensity = 0.1 + hotFrac * 0.95;
+          // Thermometer mercury height (350 K -> -1.2, 390 K -> +1.2)
+          const tNorm = Math.max(0.08, Math.min(1.0, (T - 348) / 44));
+          const colH = tNorm * 2.5;
+          mercCol.scale.y = colH;
+          mercCol.position.y = -1.35 + colH / 2;
+          const tbNorm = Math.max(0.08, Math.min(1.0, (Tb - 348) / 44));
+          tbRing.position.y = -1.35 + tbNorm * 2.5;
+          topLbl.el.textContent = isBoiling ? `BOILING! (T ≥ Tb = ${Tb.toFixed(2)} K)` : `Below Tb · Vapor Lowered (Need ${Tb.toFixed(2)} K)`;
+          surfLbl.el.textContent = `Solute Particles (i·m = ${(iVal * mVal).toFixed(2)})`;
+          thermLbl.el.textContent = `T = ${T} K | Tb = ${Tb.toFixed(1)} K`;
+        };
+        this._liveUpdateFn = updateBP;
+        updateBP(this.simParams);
+
+        this.animFn = (t, dt) => {
+          const iVal = this.simParams.solI != null ? this.simParams.solI : 2.0;
+          const mVal = this.simParams.solM != null ? this.simParams.solM : 0.5;
+          const T = this.simParams.temp != null ? this.simParams.temp : 374;
+          const Tb = 373.15 + iVal * 0.52 * mVal;
+          const isBoiling = T >= Tb;
+          const blockFrac = Math.min(0.82, (iVal * mVal) / 10);
+          const activeVap = isBoiling ? 26 : Math.max(4, Math.round(20 * (1 - blockFrac * 0.72) * Math.max(0.3, (T - 340) / 40)));
+          const rate = isBoiling ? 2.1 : 0.65;
+          vapors.forEach((v, idx) => {
+            v.m.visible = idx < activeVap;
+            if (!v.m.visible) return;
+            v.m.position.y += dt * v.spd * rate;
+            v.m.position.x = v.rx + Math.sin(t * 3 + v.phase) * 0.1;
+            const yMin = isBoiling ? -1.35 : 0.25;
+            if (v.m.position.y > 2.05) v.m.position.y = yMin;
+          });
+          solutes.forEach((sObj) => {
+            if (!sObj.m.visible) return;
+            sObj.m.position.y = sObj.y0 + Math.sin(t * (isBoiling ? 5.5 : 2.0) + sObj.phase) * (isBoiling ? 0.07 : 0.025);
+          });
+        };
+
+      // 5. COLLIGATIVE #2: FREEZING POINT DEPRESSION (3D Ice Crystal Lattice Disrupted by Solute Ions)
+      } else if (k === 'fp_depression') {
+        // Frosted cryostat enclosure
+        const frameMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 });
+        this.rootGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(3.5, 3.1, 3.5)), frameMat));
+
+        // 27 water molecules on a 3x3x3 ice crystal lattice + H-bond struts connecting neighbors
+        const waters = [];
+        const wGeo = new THREE.SphereGeometry(0.19, 14, 12);
+        const wMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0369a1, emissiveIntensity: 0.28, roughness: 0.18 });
+        const idxGrid = [];
+        for (let ix = -1; ix <= 1; ix++) {
+          for (let iy = -1; iy <= 1; iy++) {
+            for (let iz = -1; iz <= 1; iz++) {
+              const m = new THREE.Mesh(wGeo, wMat);
+              const bx = ix * 1.05, by = iy * 0.95, bz = iz * 1.05;
+              m.position.set(bx, by, bz);
+              this.rootGroup.add(m);
+              waters.push({
+                m, bx, by, bz,
+                dx: (Math.random()-0.5)*1.1, dy: (Math.random()-0.5)*1.0, dz: (Math.random()-0.5)*1.1,
+                phase: Math.random()*6.28
+              });
+              idxGrid.push([ix, iy, iz]);
+            }
+          }
+        }
+        // H-bond crystal struts (fade out when solute melts/disrupts the lattice!)
+        const strutMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.72 });
+        const strutsGroup = new THREE.Group();
+        for (let i = 0; i < waters.length; i++) {
+          for (let j = i + 1; j < waters.length; j++) {
+            const d = Math.hypot(waters[i].bx - waters[j].bx, waters[i].by - waters[j].by, waters[i].bz - waters[j].bz);
+            if (d < 1.15) {
+              const a = new THREE.Vector3(waters[i].bx, waters[i].by, waters[i].bz);
+              const b = new THREE.Vector3(waters[j].bx, waters[j].by, waters[j].bz);
+              const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, d, 6), strutMat);
+              cyl.position.addVectors(a, b).multiplyScalar(0.5);
+              cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(b, a).normalize());
+              strutsGroup.add(cyl);
+            }
+          }
+        }
+        this.rootGroup.add(strutsGroup);
+
+        // Pool of 24 orange antifreeze/salt solute ions wedging into the lattice
+        const solutes = [];
+        const sGeo = new THREE.SphereGeometry(0.16, 14, 12);
+        const sMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0x9a3412, emissiveIntensity: 0.3, roughness: 0.25 });
+        for (let i = 0; i < 24; i++) {
+          const m = new THREE.Mesh(sGeo, sMat);
+          const px = (Math.random()-0.5)*2.4, py = (Math.random()-0.5)*2.2, pz = (Math.random()-0.5)*2.4;
+          m.position.set(px, py, pz);
+          this.rootGroup.add(m);
+          solutes.push({ m, px, py, pz, phase: Math.random()*6.28 });
+        }
+
+        const stateLbl = addDynLabel('Frozen Ice Crystal Lattice', 0, 1.95, 0);
+        const subLbl = addDynLabel('Solute Disruption', 0, -1.9, 0);
+
+        const updateFP = (p) => {
+          const iVal = p.solI != null ? p.solI : 2.0;
+          const mVal = p.solM != null ? p.solM : 0.5;
+          const T = p.temp != null ? p.temp : 271;
+          const dTf = iVal * 1.86 * mVal;
+          const Tf = 273.15 - dTf;
+          const isFrozen = T <= Tf;
+          const activeSol = Math.min(24, Math.round(iVal * mVal * 4.5));
+          solutes.forEach((so, idx) => { so.m.visible = idx < activeSol; });
+          strutsGroup.visible = isFrozen;
+          strutMat.opacity = isFrozen ? Math.max(0.28, 0.8 - (iVal * mVal) * 0.05) : 0;
+          wMat.color.setHex(isFrozen ? 0xbae6fd : 0x3b82f6);
+          frameMat.color.setHex(isFrozen ? 0x7dd3fc : 0xf59e0b);
+          stateLbl.el.textContent = isFrozen ? `FROZEN CRYSTAL (T = ${T} K ≤ Tf = ${Tf.toFixed(1)} K)` : `MELTED / LIQUID (T = ${T} K > Tf = ${Tf.toFixed(1)} K)`;
+          subLbl.el.textContent = `Antifreeze Solute Ions (ΔTf = −${dTf.toFixed(2)} K)`;
+        };
+        this._liveUpdateFn = updateFP;
+        updateFP(this.simParams);
+
+        this.animFn = (t) => {
+          const iVal = this.simParams.solI != null ? this.simParams.solI : 2.0;
+          const mVal = this.simParams.solM != null ? this.simParams.solM : 0.5;
+          const T = this.simParams.temp != null ? this.simParams.temp : 271;
+          const Tf = 273.15 - iVal * 1.86 * mVal;
+          const isFrozen = T <= Tf;
+          const disorder = isFrozen ? 0.04 : Math.min(0.62, 0.28 + (T - Tf) * 0.02);
+          waters.forEach((w) => {
+            if (isFrozen) {
+              w.m.position.set(
+                w.bx + Math.sin(t * 7 + w.phase) * 0.025,
+                w.by + Math.cos(t * 6.5 + w.phase) * 0.025,
+                w.bz + Math.sin(t * 6 + w.phase) * 0.025
+              );
+            } else {
+              w.m.position.set(
+                w.bx + Math.sin(t * 1.9 + w.phase) * disorder + w.dx * 0.35,
+                w.by + Math.cos(t * 1.7 + w.phase) * disorder + w.dy * 0.35,
+                w.bz + Math.sin(t * 2.1 + w.phase) * disorder + w.dz * 0.35
+              );
+            }
+          });
+          solutes.forEach((so) => {
+            if (!so.m.visible) return;
+            const amp = isFrozen ? 0.05 : 0.25;
+            so.m.position.set(so.px + Math.sin(t * 1.8 + so.phase) * amp, so.py + Math.cos(t * 1.6 + so.phase) * amp, so.pz + Math.sin(t * 2.0 + so.phase) * amp);
+          });
+        };
+
+      // 6. COLLIGATIVE #3: OSMOSIS & REVERSE OSMOSIS (Dual-Chamber Tank + SPM + Dynamic Liquid Levels + Movable Hydraulic Piston!)
+      } else if (k === 'osmosis') {
+        // Outer glass tank wireframe
+        this.rootGroup.add(new THREE.LineSegments(
+          new THREE.EdgesGeometry(new THREE.BoxGeometry(4.4, 2.8, 2.2)),
+          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.65 })
+        ));
+        // Semipermeable Membrane (SPM) center divider
+        const spm = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 2.76, 2.16),
+          new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x047857, emissiveIntensity: 0.35, transparent: true, opacity: 0.58 })
+        );
+        this.rootGroup.add(spm);
+
+        // Left liquid (Pure Solvent) & Right liquid (Solution) columns whose heights scale dynamically!
+        const leftLiq = new THREE.Mesh(new THREE.BoxGeometry(2.08, 1.0, 2.08), new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.26, roughness: 0.15 }));
+        const rightLiq = new THREE.Mesh(new THREE.BoxGeometry(2.08, 1.0, 2.08), new THREE.MeshStandardMaterial({ color: 0x2563eb, transparent: true, opacity: 0.34, roughness: 0.15 }));
+        this.rootGroup.add(leftLiq, rightLiq);
+
+        // Movable metallic piston on the Solution (Right) side!
+        const pistonPlate = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.16, 2.06), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.78, roughness: 0.22 }));
+        const pistonRod = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.45, 16), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.2 }));
+        const pistonGroup = new THREE.Group();
+        pistonGroup.add(pistonPlate);
+        pistonRod.position.y = 0.78;
+        pistonGroup.add(pistonRod);
+        pistonGroup.position.set(1.12, 0.4, 0);
+        this.rootGroup.add(pistonGroup);
+
+        // Pool of 36 amber solute particles trapped strictly on the Right (Solution) side
+        const solutes = [];
+        const sGeo = new THREE.SphereGeometry(0.12, 12, 10);
+        const sMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25 });
+        for (let i = 0; i < 36; i++) {
+          const m = new THREE.Mesh(sGeo, sMat);
+          m.position.set(0.35 + Math.random() * 1.65, -1.15 + Math.random() * 1.45, (Math.random() - 0.5) * 1.75);
+          this.rootGroup.add(m);
+          solutes.push({ m, phase: Math.random() * 6.28 });
+        }
+
+        // 24 blue solvent particles that pass through the SPM (direction determined by P_ext vs pi!)
+        const solvents = [];
+        const wGeo = new THREE.SphereGeometry(0.08, 10, 10);
+        const wMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35 });
+        for (let i = 0; i < 24; i++) {
+          const m = new THREE.Mesh(wGeo, wMat);
+          m.position.set((Math.random() - 0.5) * 4.0, -1.1 + Math.random() * 1.4, (Math.random() - 0.5) * 1.75);
+          this.rootGroup.add(m);
+          solvents.push({ m, phase: Math.random() * 6.28 });
+        }
+
+        const leftLbl = addDynLabel('Pure Solvent', -1.25, 1.72, 0);
+        const rightLbl = addDynLabel('Solution + Piston', 1.25, 1.72, 0);
+        const flowLbl = addDynLabel('Osmosis →', 0, -1.78, 0);
+
+        const updateOsm = (p) => {
+          const iVal = p.solI != null ? p.solI : 2.0;
+          const mVal = p.solM != null ? p.solM : 0.5;
+          const T = p.temp != null ? p.temp : 298;
+          const pExt = p.pExt != null ? p.pExt : 0;
+          const pi = iVal * mVal * 0.0821 * T;
+          const net = pi - pExt; // >0 normal osmosis (right rises), <0 reverse osmosis (left rises)
+          const shift = Math.max(-0.55, Math.min(0.55, net * 0.018));
+          const leftH = 1.55 - shift;
+          const rightH = 1.55 + shift;
+          leftLiq.scale.y = leftH; leftLiq.position.set(-1.12, -1.38 + leftH / 2, 0);
+          rightLiq.scale.y = rightH; rightLiq.position.set(1.12, -1.38 + rightH / 2, 0);
+          pistonGroup.position.set(1.12, -1.38 + rightH + 0.09, 0);
+
+          const activeSol = Math.min(36, Math.round(iVal * mVal * 6));
+          solutes.forEach((so, idx) => { so.m.visible = idx < activeSol; });
+
+          if (Math.abs(net) < 1.2) {
+            flowLbl.el.textContent = `Osmotic Equilibrium (P_ext ≈ π = ${pi.toFixed(1)} atm)`;
+          } else if (net > 0) {
+            flowLbl.el.textContent = `Normal Osmosis → (π = ${pi.toFixed(1)} atm > P_ext)`;
+          } else {
+            flowLbl.el.textContent = `← REVERSE OSMOSIS / Desalination (P_ext = ${pExt} atm > π)`;
+          }
+          rightLbl.el.textContent = `Solution (P_ext = ${pExt} atm)`;
+        };
+        this._liveUpdateFn = updateOsm;
+        updateOsm(this.simParams);
+
+        this.animFn = (t, dt) => {
+          const iVal = this.simParams.solI != null ? this.simParams.solI : 2.0;
+          const mVal = this.simParams.solM != null ? this.simParams.solM : 0.5;
+          const T = this.simParams.temp != null ? this.simParams.temp : 298;
+          const pExt = this.simParams.pExt != null ? this.simParams.pExt : 0;
+          const pi = iVal * mVal * 0.0821 * T;
+          const net = pi - pExt;
+          const vx = Math.abs(net) < 1.2 ? 0 : Math.sign(net) * Math.min(1.6, 0.25 + Math.abs(net) * 0.035);
+          solvents.forEach((sv) => {
+            sv.m.position.x += vx * dt;
+            sv.m.position.y += Math.sin(t * 2.5 + sv.phase) * 0.004;
+            if (sv.m.position.x > 2.05) sv.m.position.x = -2.05;
+            if (sv.m.position.x < -2.05) sv.m.position.x = 2.05;
+          });
+          solutes.forEach((so) => {
+            if (!so.m.visible) return;
+            so.m.position.y += Math.cos(t * 2.1 + so.phase) * 0.003;
+          });
+        };
+
       } else if (k === 'micelle' || k === 'double_layer') {
         this.rootGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.65, 20, 16), new THREE.MeshStandardMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.65 })));
         for (let i = 0; i < 26; i++) {
@@ -1263,16 +1711,6 @@
           this.rootGroup.add(this._makeBond([dx*0.68, dy*0.68, dz*0.68], [dx*2.0, dy*2.0, dz*2.0], 1, 0xd97706));
         }
         this._addLabel(k === 'micelle' ? 'Hydrophilic Heads (COO⁻)' : 'Stern + Diffuse Double Layer', 0, 2.55, 0);
-      } else if (['osmosis','bp_elevation','fp_depression'].includes(k)) {
-        this.rootGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.8, 2.6), new THREE.MeshStandardMaterial({ color: 0x10b981, transparent: true, opacity: 0.45 })));
-        const pts = [];
-        for (let i = 0; i < 24; i++) {
-          const isSolute = i < 8;
-          const m = this._makeSphere(isSolute ? 'Na' : 'O', isSolute ? 1.0+Math.random()*1.1 : (Math.random()-0.5)*3.4, (Math.random()-0.5)*2.2, (Math.random()-0.5)*2.0, isSolute ? 0.65 : 0.42, isSolute ? 0xf59e0b : 0x3b82f6);
-          this.rootGroup.add(m); pts.push({ m, isSolute, phase: Math.random()*6.28 });
-        }
-        this.animFn = (t) => { pts.forEach((p) => { p.m.position.y += Math.sin(t*2+p.phase)*0.004; if (!p.isSolute) p.m.position.x = ((p.m.position.x+1.8+0.008)%3.6)-1.8; }); };
-        this._addLabel('Pure Solvent', -1.4, 1.75, 0); this._addLabel('Solution', 1.4, 1.75, 0);
       } else if (k === 'adsorption' || k === 'zeolite') {
         const slab = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.55, 3.4), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.5, roughness: 0.4 }));
         slab.position.y = -0.9; this.rootGroup.add(slab);

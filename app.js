@@ -270,11 +270,11 @@
     { name: 'CH₃COOH in Benzene (i = 0.5)', i: 0.5 }
   ];
   const GASES = [
-    { name: 'H₂ (M = 2 g/mol)', M: 2 },
-    { name: 'He (M = 4 g/mol)', M: 4 },
-    { name: 'N₂ (M = 28 g/mol)', M: 28 },
-    { name: 'O₂ (M = 32 g/mol)', M: 32 },
-    { name: 'CO₂ (M = 44 g/mol)', M: 44 }
+    { name: 'H₂ (M = 2 g/mol)', short: 'H₂', M: 2, col: 0x38bdf8, size: 0.72 },
+    { name: 'He (M = 4 g/mol)', short: 'He', M: 4, col: 0xfde047, size: 0.80 },
+    { name: 'N₂ (M = 28 g/mol)', short: 'N₂', M: 28, col: 0x3b82f6, size: 1.00 },
+    { name: 'O₂ (M = 32 g/mol)', short: 'O₂', M: 32, col: 0xef4444, size: 1.05 },
+    { name: 'CO₂ (M = 44 g/mol)', short: 'CO₂', M: 44, col: 0x94a3b8, size: 1.24 }
   ];
 
   function renderCalcRows(rows) {
@@ -291,8 +291,10 @@
     const simType = s.simType || '';
     const latType = s.latticeType || '';
     els.dynamicControls.innerHTML = '';
+    const panelEl = document.querySelector('.lab-panel');
+    if (panelEl) panelEl.scrollTop = 0;
 
-    // 1. Electrochemistry Material & Nernst Lab
+    // 1. Electrochemistry Material & Nernst Lab (Live Electrode Colors, Flow Speed/Direction, Solution Ion Density)
     if (['daniell_cell','she_cell','electrolytic_cell','fuel_cell','lead_battery'].includes(simType)) {
       els.simBar.classList.remove('hidden');
       els.simBarTitle.textContent = 'Electrochemistry & Nernst Lab';
@@ -300,16 +302,16 @@
       els.dynamicControls.innerHTML = `
         <div class="slider-item"><label class="slider-label">Anode Material</label><select id="ec-an">${ANODES.map((x,i)=>`<option value="${i}">${x.name}</option>`).join('')}</select></div>
         <div class="slider-item"><label class="slider-label">Cathode Material</label><select id="ec-cat">${CATHODES.map((x,i)=>`<option value="${i}">${x.name}</option>`).join('')}</select></div>
-        <div class="slider-item"><div class="slider-top"><label class="slider-label">[Anode Ion]</label><span id="ec-can-v" class="slider-val">1.00 M</span></div><input id="ec-can" type="range" min="0.01" max="2.0" step="0.05" value="1.0" /></div>
-        <div class="slider-item"><div class="slider-top"><label class="slider-label">[Cathode Ion]</label><span id="ec-ccat-v" class="slider-val">1.00 M</span></div><input id="ec-ccat" type="range" min="0.01" max="2.0" step="0.05" value="1.0" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">[Anode Ion]</label><span id="ec-can-v" class="slider-val">1.00 M</span></div><input id="ec-can" type="range" min="0.05" max="2.0" step="0.05" value="1.0" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">[Cathode Ion]</label><span id="ec-ccat-v" class="slider-val">1.00 M</span></div><input id="ec-ccat" type="range" min="0.05" max="2.0" step="0.05" value="1.0" /></div>
       `;
       const update = () => {
         const an = ANODES[st.an], cat = CATHODES[st.cat];
         const E0 = cat.E - an.E;
-        const Q = st.cAn / Math.max(0.005, st.cCat);
+        const Q = st.cAn / Math.max(0.01, st.cCat);
         const Ecell = E0 - (0.0591 / 2) * Math.log10(Q);
         const dG = -2 * 96.485 * E0;
-        engine.setSimParams({ anCol: an.col, catCol: cat.col, anLabel: an.lbl, catLabel: cat.lbl });
+        engine.setSimParams({ anCol: an.col, catCol: cat.col, anLabel: an.lbl, catLabel: cat.lbl, Ecell, E0, cAn: st.cAn, cCat: st.cCat });
         renderCalcRows([
           [`$E^\\circ_{\\text{cell}} = ${cat.E} - (${an.E})$`, `${E0.toFixed(2)} V`],
           [`$E = E^\\circ - \\frac{0.0591}{2}\\log\\frac{${st.cAn.toFixed(2)}}{${st.cCat.toFixed(2)}}$`, `${Ecell.toFixed(3)} V`],
@@ -324,26 +326,62 @@
       return;
     }
 
-    // 2. Solutions & Colligative Properties Lab
-    if (['osmosis','bp_elevation','fp_depression','raoult_surface','molarity_box'].includes(simType)) {
+    // 2A. Osmosis & Reverse Osmosis Lab (Live Piston, SPM Flow Direction, Liquid Levels)
+    if (simType === 'osmosis') {
       els.simBar.classList.remove('hidden');
-      els.simBarTitle.textContent = 'Solutions & Colligative Lab';
-      const st = { sol: 1, m: 0.5, T: 298 };
+      els.simBarTitle.textContent = 'Osmosis & Reverse Osmosis Lab';
+      const st = { sol: 1, m: 0.5, T: 298, pExt: 0 };
       els.dynamicControls.innerHTML = `
         <div class="slider-item"><label class="slider-label">Solute Electrolyte</label><select id="sol-pick">${SOLUTES.map((x,i)=>`<option value="${i}" ${i===1?'selected':''}>${x.name}</option>`).join('')}</select></div>
-        <div class="slider-item"><div class="slider-top"><label class="slider-label">Molality (m)</label><span id="sol-m-v" class="slider-val">0.50 m</span></div><input id="sol-m" type="range" min="0.1" max="3.0" step="0.1" value="0.5" /></div>
-        <div class="slider-item"><div class="slider-top"><label class="slider-label">Temperature (T)</label><span id="sol-t-v" class="slider-val">298 K</span></div><input id="sol-t" type="range" min="273" max="373" step="5" value="298" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Molarity (C)</label><span id="sol-m-v" class="slider-val">0.50 M</span></div><input id="sol-m" type="range" min="0.1" max="2.5" step="0.1" value="0.5" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">External Piston Pressure (P_ext)</label><span id="sol-p-v" class="slider-val">0 atm</span></div><input id="sol-p" type="range" min="0" max="60" step="1" value="0" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Temperature (T)</label><span id="sol-t-v" class="slider-val">298 K</span></div><input id="sol-t" type="range" min="273" max="353" step="5" value="298" /></div>
+      `;
+      const update = () => {
+        const iVal = SOLUTES[st.sol].i;
+        const pi = iVal * st.m * 0.0821 * st.T;
+        const net = pi - st.pExt;
+        engine.setSimParams({ solI: iVal, solM: st.m, temp: st.T, pExt: st.pExt });
+        const regime = Math.abs(net) < 1.2
+          ? `<span class="regime-pill warn">Equilibrium (P_ext ≈ π)</span>`
+          : (net > 0 ? `<span class="regime-pill normal">Normal Osmosis →</span>` : `<span class="regime-pill reverse">← Reverse Osmosis (Desalination)</span>`);
+        renderCalcRows([
+          [`$\\pi = i C R T$`, `${pi.toFixed(1)} atm`],
+          [`$P_{\\text{ext}} - \\pi$`, `${(st.pExt - pi).toFixed(1)} atm`]
+        ]);
+        els.simReadout.insertAdjacentHTML('afterbegin', regime);
+      };
+      document.getElementById('sol-pick').addEventListener('change', (e) => { st.sol = +e.target.value; update(); });
+      document.getElementById('sol-m').addEventListener('input', (e) => { st.m = +e.target.value; document.getElementById('sol-m-v').textContent = `${st.m.toFixed(2)} M`; update(); });
+      document.getElementById('sol-p').addEventListener('input', (e) => { st.pExt = +e.target.value; document.getElementById('sol-p-v').textContent = `${st.pExt} atm`; update(); });
+      document.getElementById('sol-t').addEventListener('input', (e) => { st.T = +e.target.value; document.getElementById('sol-t-v').textContent = `${st.T} K`; update(); });
+      update();
+      return;
+    }
+
+    // 2B. Boiling Point Elevation Lab (Live Hotplate, Solute Surface Blocking, Thermometer & Boiling State)
+    if (simType === 'bp_elevation') {
+      els.simBar.classList.remove('hidden');
+      els.simBarTitle.textContent = 'Boiling Point Elevation Lab';
+      const st = { sol: 1, m: 0.8, T: 374 };
+      els.dynamicControls.innerHTML = `
+        <div class="slider-item"><label class="slider-label">Non-Volatile Solute</label><select id="sol-pick">${SOLUTES.map((x,i)=>`<option value="${i}" ${i===1?'selected':''}>${x.name}</option>`).join('')}</select></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Molality (m)</label><span id="sol-m-v" class="slider-val">0.80 m</span></div><input id="sol-m" type="range" min="0.0" max="3.0" step="0.1" value="0.8" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Beaker Temp (T)</label><span id="sol-t-v" class="slider-val">374 K</span></div><input id="sol-t" type="range" min="350" max="388" step="0.5" value="374" /></div>
       `;
       const update = () => {
         const iVal = SOLUTES[st.sol].i;
         const dTb = iVal * 0.52 * st.m;
-        const dTf = iVal * 1.86 * st.m;
-        const pi = iVal * st.m * 0.0821 * st.T;
+        const Tb = 373.15 + dTb;
+        const boiling = st.T >= Tb;
+        engine.setSimParams({ solI: iVal, solM: st.m, temp: st.T });
         renderCalcRows([
           [`$\\Delta T_b = i K_b m$`, `+${dTb.toFixed(2)} K`],
-          [`$\\Delta T_f = i K_f m$`, `−${dTf.toFixed(2)} K`],
-          [`$\\pi = i C R T$`, `${pi.toFixed(2)} atm`]
+          [`$T_b = 373.15 + \\Delta T_b$`, `${Tb.toFixed(2)} K`]
         ]);
+        els.simReadout.insertAdjacentHTML('afterbegin', boiling
+          ? `<span class="regime-pill warn">Boiling Vigorous (T ≥ Tb)</span>`
+          : `<span class="regime-pill normal">Below Tb · Raise T or Cut m</span>`);
       };
       document.getElementById('sol-pick').addEventListener('change', (e) => { st.sol = +e.target.value; update(); });
       document.getElementById('sol-m').addEventListener('input', (e) => { st.m = +e.target.value; document.getElementById('sol-m-v').textContent = `${st.m.toFixed(2)} m`; update(); });
@@ -352,7 +390,94 @@
       return;
     }
 
-    // 3. Solid State Crystal Lattice Density Calculator
+    // 2C. Freezing Point Depression Lab (Live Ice Crystal Lattice vs Solute Melting Disruption)
+    if (simType === 'fp_depression') {
+      els.simBar.classList.remove('hidden');
+      els.simBarTitle.textContent = 'Freezing Point Depression Lab';
+      const st = { sol: 1, m: 0.6, T: 271 };
+      els.dynamicControls.innerHTML = `
+        <div class="slider-item"><label class="slider-label">Antifreeze / Salt Solute</label><select id="sol-pick">${SOLUTES.map((x,i)=>`<option value="${i}" ${i===1?'selected':''}>${x.name}</option>`).join('')}</select></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Molality (m)</label><span id="sol-m-v" class="slider-val">0.60 m</span></div><input id="sol-m" type="range" min="0.0" max="3.0" step="0.1" value="0.6" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Cryostat Temp (T)</label><span id="sol-t-v" class="slider-val">271 K</span></div><input id="sol-t" type="range" min="250" max="282" step="0.5" value="271" /></div>
+      `;
+      const update = () => {
+        const iVal = SOLUTES[st.sol].i;
+        const dTf = iVal * 1.86 * st.m;
+        const Tf = 273.15 - dTf;
+        const frozen = st.T <= Tf;
+        engine.setSimParams({ solI: iVal, solM: st.m, temp: st.T });
+        renderCalcRows([
+          [`$\\Delta T_f = i K_f m$`, `−${dTf.toFixed(2)} K`],
+          [`$T_f = 273.15 - \\Delta T_f$`, `${Tf.toFixed(2)} K`]
+        ]);
+        els.simReadout.insertAdjacentHTML('afterbegin', frozen
+          ? `<span class="regime-pill normal">Frozen Ice Lattice (T ≤ Tf)</span>`
+          : `<span class="regime-pill warn">Melted by Solute (T > Tf)</span>`);
+      };
+      document.getElementById('sol-pick').addEventListener('change', (e) => { st.sol = +e.target.value; update(); });
+      document.getElementById('sol-m').addEventListener('input', (e) => { st.m = +e.target.value; document.getElementById('sol-m-v').textContent = `${st.m.toFixed(2)} m`; update(); });
+      document.getElementById('sol-t').addEventListener('input', (e) => { st.T = +e.target.value; document.getElementById('sol-t-v').textContent = `${st.T} K`; update(); });
+      update();
+      return;
+    }
+
+    // 2D. Raoult's Law & Deviations Lab (Live 3D Surface Warping)
+    if (simType === 'raoult_surface') {
+      els.simBar.classList.remove('hidden');
+      els.simBarTitle.textContent = 'Raoult’s Law & Azeotrope Lab';
+      const st = { dev: 'both', T: 298 };
+      els.dynamicControls.innerHTML = `
+        <div class="slider-item"><label class="slider-label">Solution Behavior</label>
+          <select id="rl-dev">
+            <option value="both" selected>Compare All (+ve / Ideal / −ve)</option>
+            <option value="ideal">Ideal Solution (ΔHmix = 0)</option>
+            <option value="pos">Positive Deviation (Ethanol + Acetone)</option>
+            <option value="neg">Negative Deviation (CHCl₃ + Acetone)</option>
+          </select>
+        </div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Temperature (T)</label><span id="rl-t-v" class="slider-val">298 K</span></div><input id="rl-t" type="range" min="273" max="363" step="5" value="298" /></div>
+      `;
+      const update = () => {
+        engine.setSimParams({ raoultDev: st.dev, temp: st.T });
+        const pScale = (0.75 + (st.T - 273) / 100 * 0.65).toFixed(2);
+        const note = st.dev === 'pos' ? 'Min-boiling azeotrope' : (st.dev === 'neg' ? 'Max-boiling azeotrope' : 'Linear ideal plane');
+        renderCalcRows([
+          [`$P_{\\text{total}} = P^\\circ_A\\chi_A + P^\\circ_B\\chi_B$`, `${pScale}× P°`],
+          [`Regime`, note]
+        ]);
+      };
+      document.getElementById('rl-dev').addEventListener('change', (e) => { st.dev = e.target.value; update(); });
+      document.getElementById('rl-t').addEventListener('input', (e) => { st.T = +e.target.value; document.getElementById('rl-t-v').textContent = `${st.T} K`; update(); });
+      update();
+      return;
+    }
+
+    // 2E. Molarity & Dilution Particle Chamber
+    if (simType === 'molarity_box') {
+      els.simBar.classList.remove('hidden');
+      els.simBarTitle.textContent = 'Molarity & Particle Count Lab';
+      const st = { sol: 1, m: 0.8, T: 298 };
+      els.dynamicControls.innerHTML = `
+        <div class="slider-item"><label class="slider-label">Solute Electrolyte</label><select id="sol-pick">${SOLUTES.map((x,i)=>`<option value="${i}" ${i===1?'selected':''}>${x.name}</option>`).join('')}</select></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Molarity (M)</label><span id="sol-m-v" class="slider-val">0.80 M</span></div><input id="sol-m" type="range" min="0.1" max="2.5" step="0.1" value="0.8" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Temperature (T)</label><span id="sol-t-v" class="slider-val">298 K</span></div><input id="sol-t" type="range" min="273" max="373" step="5" value="298" /></div>
+      `;
+      const update = () => {
+        const iVal = SOLUTES[st.sol].i;
+        engine.setSimParams({ solI: iVal, solM: st.m, temp: st.T });
+        renderCalcRows([
+          [`Effective Osmolarity $i\\cdot M$`, `${(iVal * st.m).toFixed(2)} Osm`],
+          [`Particles / L`, `${(iVal * st.m * 6.022).toFixed(2)}×10²³`]
+        ]);
+      };
+      document.getElementById('sol-pick').addEventListener('change', (e) => { st.sol = +e.target.value; update(); });
+      document.getElementById('sol-m').addEventListener('input', (e) => { st.m = +e.target.value; document.getElementById('sol-m-v').textContent = `${st.m.toFixed(2)} M`; update(); });
+      document.getElementById('sol-t').addEventListener('input', (e) => { st.T = +e.target.value; document.getElementById('sol-t-v').textContent = `${st.T} K`; update(); });
+      update();
+      return;
+    }
+
+    // 3. Solid State Crystal Lattice Density Calculator (Live 3D Unit Cell Scaling!)
     if (item.type === 'lattice' && ['sc','bcc','fcc','nacl','cscl','zns','caf2','na2o'].includes(latType)) {
       els.simBar.classList.remove('hidden');
       els.simBarTitle.textContent = 'Crystal Unit Cell Calculator';
@@ -360,10 +485,11 @@
       const Z = Zmap[latType] || 4;
       const st = { a: 400, M: 58.5 };
       els.dynamicControls.innerHTML = `
-        <div class="slider-item"><div class="slider-top"><label class="slider-label">Edge Length (a)</label><span id="lat-a-v" class="slider-val">400 pm</span></div><input id="lat-a" type="range" min="280" max="650" step="10" value="400" /></div>
+        <div class="slider-item"><div class="slider-top"><label class="slider-label">Edge Length (a)</label><span id="lat-a-v" class="slider-val">400 pm</span></div><input id="lat-a" type="range" min="280" max="620" step="10" value="400" /></div>
         <div class="slider-item"><div class="slider-top"><label class="slider-label">Molar Mass (M)</label><span id="lat-m-v" class="slider-val">58.5 g/mol</span></div><input id="lat-m" type="range" min="20" max="210" step="2" value="58.5" /></div>
       `;
       const update = () => {
+        engine.setSimParams({ latticeA: st.a, latticeM: st.M });
         const aCm = st.a * 1e-10;
         const dens = (Z * st.M) / (Math.pow(aCm, 3) * 6.022e23);
         const r = latType === 'sc' ? st.a / 2 : (latType === 'bcc' ? (Math.sqrt(3) * st.a) / 4 : (Math.sqrt(2) * st.a) / 4);
@@ -378,7 +504,7 @@
       return;
     }
 
-    // 4. Physical Chemistry Gas, Kinetics & Catalyst Lab
+    // 4. Physical Chemistry Gas, Kinetics & Catalyst Lab (Live v_rms Speed, Species Color/Size, Barrier Height)
     if (['gas_box','equilibrium_box','le_chatelier','collision_theory','entropy_diffusion','maxwell_boltzmann','arrhenius_3d','vdw_surface','pes_catalyst','first_order_3d'].includes(simType)) {
       els.simBar.classList.remove('hidden');
       els.simBarTitle.textContent = simType === 'pes_catalyst' ? 'Kinetics & Catalyst Lab' : 'Gas & Kinetics Lab';
@@ -391,8 +517,9 @@
         }
       `;
       const update = () => {
-        engine.setSimParams({ temp: st.T, catalyst: st.cat });
-        const M = GASES[st.gas].M / 1000;
+        const g = GASES[st.gas];
+        engine.setSimParams({ temp: st.T, catalyst: st.cat, gasM: g.M, gasCol: g.col, gasSize: g.size, gasName: g.short });
+        const M = g.M / 1000;
         const vrms = Math.sqrt((3 * 8.314 * st.T) / M);
         const ke = 1.5 * 8.314 * st.T / 1000;
         if (simType === 'pes_catalyst') {

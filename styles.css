@@ -154,9 +154,10 @@ select { height: 33px; padding: 0 8px; font-size: 12px; background: var(--bg-sub
 .viewport-hint { position: absolute; top: 12px; right: 14px; font-size: 11px; color: #64748b; pointer-events: none; }
 
 /* Right Docked Studio Lab Panel */
-.lab-panel { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 15px; overflow-y: auto; max-height: 540px; }
+.lab-panel { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; max-height: 540px; }
 .lab-section { display: flex; flex-direction: column; gap: 10px; }
-.lab-section + .lab-section { padding-top: 14px; border-top: 1px solid var(--border); }
+.lab-section + .lab-section { padding-top: 11px; border-top: 1px solid var(--border); }
+.lab-section.hidden + .lab-section { padding-top: 0; border-top: none; }
 .lab-section-head { display: flex; justify-content: space-between; align-items: center; }
 .lab-kicker { font-family: var(--font-display); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
 .live-dot-wrap { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; color: #10b981; }
@@ -174,7 +175,15 @@ select { height: 33px; padding: 0 8px; font-size: 12px; background: var(--bg-sub
 #mech-scrubber { width: 100%; accent-color: var(--primary); cursor: pointer; }
 .mech-caption { font-size: 12.5px; line-height: 1.5; color: var(--text-muted); background: var(--bg-subtle); border-radius: 7px; padding: 8px 10px; }
 
-.sliders-stack { display: flex; flex-direction: column; gap: 11px; }
+.sliders-stack { display: flex; flex-direction: column; gap: 8px; }
+.slider-item select { width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--bg-subtle); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; }
+.regime-pill { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; margin-bottom: 4px; }
+.regime-pill.normal { background: rgba(37,99,235,0.14); color: #2563eb; }
+.regime-pill.reverse { background: rgba(16,185,129,0.16); color: #059669; }
+.regime-pill.warn { background: rgba(245,158,11,0.16); color: #d97706; }
+[data-theme='dark'] .regime-pill.normal { color: #60a5fa; }
+[data-theme='dark'] .regime-pill.reverse { color: #34d399; }
+[data-theme='dark'] .regime-pill.warn { color: #fbbf24; }
 .slider-item { display: flex; flex-direction: column; gap: 5px; }
 .slider-top { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; }
 .slider-label { font-weight: 600; color: var(--text); }
