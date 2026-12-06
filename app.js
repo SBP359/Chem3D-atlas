@@ -877,7 +877,29 @@
   });
 
   // UI Events
-  els.menuToggle.addEventListener('click', () => { const open = els.sidebar.classList.toggle('open'); els.backdrop.classList.toggle('hidden', !open); });
+  
+  const sbCloseBtn = document.getElementById('sidebar-close-btn');
+  if (sbCloseBtn) {
+    sbCloseBtn.addEventListener('click', () => {
+      if (window.innerWidth > 1060) {
+        document.body.classList.add('sidebar-collapsed');
+        try { localStorage.setItem('chem3d_sidebar_collapsed', '1'); } catch (_) {}
+      } else {
+        closeMobileSidebar();
+      }
+    });
+  }
+
+  els.menuToggle.addEventListener('click', () => {
+    if (window.innerWidth > 1060) {
+      document.body.classList.remove('sidebar-collapsed');
+      try { localStorage.setItem('chem3d_sidebar_collapsed', document.body.classList.contains('sidebar-collapsed') ? '1' : '0'); } catch (_) {}
+    } else {
+      const open = els.sidebar.classList.toggle('open');
+      els.backdrop.classList.toggle('hidden', !open);
+    }
+  });
+  try { if (window.innerWidth > 1060 && localStorage.getItem('chem3d_sidebar_collapsed') === '1') document.body.classList.add('sidebar-collapsed'); } catch (_) {}
   els.backdrop.addEventListener('click', closeMobileSidebar);
   els.searchInput.addEventListener('input', () => { state.query = els.searchInput.value; els.searchClear.classList.toggle('hidden', !state.query); applyFilters(); });
   els.searchClear.addEventListener('click', () => { els.searchInput.value = ''; state.query = ''; els.searchClear.classList.add('hidden'); applyFilters(); els.searchInput.focus(); });

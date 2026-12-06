@@ -117,9 +117,11 @@ button, select, input { font-family: inherit; color: inherit; }
 
 /* Left Catalog Sidebar */
 .sidebar {
-  width: 276px; flex-shrink: 0; display: flex; flex-direction: column;
+  width: 246px; flex-shrink: 0; display: flex; flex-direction: column;
   background: var(--bg-surface); border-right: 1px solid var(--border); height: 100%;
+  transition: width 0.2s ease, opacity 0.18s ease;
 }
+body.sidebar-collapsed .sidebar { width: 0; min-width: 0; border-right: none; overflow: hidden; opacity: 0; pointer-events: none; }
 .sidebar-controls { padding: 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 7px; }
 .segmented { display: flex; background: var(--bg-subtle); border-radius: 8px; padding: 2px; gap: 2px; }
 .seg-btn { flex: 1; border: none; background: transparent; padding: 5px 6px; font-size: 11.5px; font-weight: 600; border-radius: 6px; cursor: pointer; color: var(--text-muted); }
@@ -164,7 +166,7 @@ select { height: 31px; padding: 0 7px; font-size: 11.5px; background: var(--bg-s
 .workspace {
   flex: 1; height: 100%; overflow: hidden;
   display: flex; flex-direction: column; min-width: 0;
-  padding: 10px 14px 8px; gap: 9px;
+  padding: 7px 10px 6px; gap: 6px;
 }
 
 /* Compact Single-Row Concept Header */
@@ -189,7 +191,7 @@ select { height: 31px; padding: 0 7px; font-size: 11.5px; background: var(--bg-s
 /* Split Viewport-Locked Workbench Grid (Side-by-side down to 860px!) */
 .workbench-grid {
   flex: 1; min-height: 0;
-  display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 12px; align-items: stretch;
+  display: grid; grid-template-columns: minmax(0, 1fr) 294px; gap: 10px; align-items: stretch;
 }
 
 /* High-Contrast Obsidian 3D Stage */
@@ -429,7 +431,7 @@ select { height: 31px; padding: 0 7px; font-size: 11.5px; background: var(--bg-s
     width: 292px; max-width: 84vw; box-shadow: 8px 0 28px rgba(0,0,0,0.22);
   }
   .sidebar.open { transform: translateX(0); }
-  .workbench-grid { grid-template-columns: minmax(0, 1fr) 315px; }
+  .workbench-grid { grid-template-columns: minmax(0, 1fr) 294px; }
 }
 
 /* Mobile & Portrait Tablet Split-Screen Lock (<= 760px):
@@ -452,11 +454,11 @@ select { height: 31px; padding: 0 7px; font-size: 11.5px; background: var(--bg-s
     display: flex; flex-direction: column; gap: 7px;
   }
   .viewport-wrap {
-    flex: 0 0 42%; min-height: 205px; max-height: 45%;
+    flex: 0 0 52%; min-height: 240px; max-height: 55%;
     border-radius: 10px;
   }
   .lab-panel {
-    flex: 1 1 58%; min-height: 0;
+    flex: 1 1 48%; min-height: 0;
     border-radius: 10px;
   }
   .panel-tabs { padding: 4px; }
@@ -471,3 +473,37 @@ select { height: 31px; padding: 0 7px; font-size: 11.5px; background: var(--bg-s
   .gpay-pill-btn { height: 26px; padding: 0 8px; font-size: 11px; }
   .kofi-widget-slot { transform: scale(0.75); }
 }
+
+
+/* Gemini-style Circular Sidebar Collapse / Open Toggle + Pill Tooltip */
+.sidebar-head-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 2px 2px 4px;
+}
+.sidebar-head-title {
+  font-family: var(--font-sans); font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint);
+}
+.sb-circle-btn {
+  position: relative; width: 34px; height: 34px; border-radius: 50%;
+  border: none; background: transparent; color: var(--text-muted);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: background 0.15s ease, color 0.15s ease; flex-shrink: 0;
+}
+.sb-circle-btn:hover { background: var(--bg-subtle); color: var(--text); }
+[data-theme="dark"] .sb-circle-btn:hover { background: rgba(255,255,255,0.1); }
+.sb-tooltip {
+  position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%) translateX(-4px);
+  background: var(--accent); color: var(--accent-inv);
+  font-family: var(--font-sans); font-size: 12px; font-weight: 600;
+  padding: 5px 12px; border-radius: 999px; white-space: nowrap;
+  pointer-events: none; opacity: 0; transition: opacity 0.14s ease, transform 0.14s ease;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.22); z-index: 90;
+}
+.sb-circle-btn:hover .sb-tooltip { opacity: 1; transform: translateY(-50%) translateX(0); }
+/* On desktop: show Open button in topbar ONLY when sidebar is collapsed */
+@media (min-width: 1061px) {
+  #menu-toggle { display: none; }
+  body.sidebar-collapsed #menu-toggle { display: inline-flex; }
+}
+/* On mobile/tablet: hide desktop close button in sidebar header? Keep it so user can close drawer too! */
